@@ -20,6 +20,7 @@ export default function Plot({
 
   useEffect(() => {
     if (!ref.current) return;
+    const { xaxis, yaxis, legend, ...rest } = layout;
     const merged = {
       autosize: true,
       height,
@@ -27,11 +28,11 @@ export default function Plot({
       paper_bgcolor: "rgba(0,0,0,0)",
       plot_bgcolor: "rgba(0,0,0,0)",
       font: { family: "Inter, system-ui, sans-serif", color: "#1c2b3a" },
-      xaxis: { ...AXIS_STYLE, ...(layout.xaxis || {}) },
-      yaxis: { ...AXIS_STYLE, ...(layout.yaxis || {}) },
+      ...rest,
+      xaxis: { ...AXIS_STYLE, ...(xaxis || {}) },
+      yaxis: { ...AXIS_STYLE, ...(yaxis || {}) },
       showlegend: layout.showlegend ?? true,
-      legend: { orientation: "h", y: -0.22, ...(layout.legend || {}) },
-      ...layout,
+      legend: { orientation: "h", y: -0.22, ...(legend || {}) },
     };
     Plotly.react(ref.current, data, merged, { displayModeBar: false, responsive: true });
   }, [JSON.stringify(data), JSON.stringify(layout), height]);

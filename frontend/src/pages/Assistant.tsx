@@ -30,7 +30,15 @@ export default function AssistantPage() {
   }, []);
 
   useEffect(() => {
-    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
+    // Keep the asked question at the top of the pane so the full answer
+    // (text, chart title, basis caveat, table) reads from its start instead
+    // of being clipped by a scroll-to-bottom.
+    const log = logRef.current;
+    if (!log) return;
+    const userMsgs = log.querySelectorAll(".chat-msg.user");
+    const last = userMsgs[userMsgs.length - 1];
+    if (last) last.scrollIntoView({ block: "start" });
+    else log.scrollTo({ top: log.scrollHeight });
   }, [messages]);
 
   const ask = async (q: string) => {
@@ -87,8 +95,9 @@ export default function AssistantPage() {
                         ? { x: m.chart.x, y: m.chart.y, type: "bar", marker: { color: "#0e7c7b" } }
                         : { x: m.chart.x, y: m.chart.y, type: "scatter", mode: "lines+markers", line: { color: "#0e7c7b", width: 2.5 } },
                     ]}
-                    layout={{ title: { text: m.chart.title, font: { size: 13 } }, showlegend: false, yaxis: { tickformat: m.chart.y?.[0] < 1 ? ".0%" : undefined } }}
+                    layout={{ title: { text: m.chart.title, font: { size: 13 } }, showlegend: false, yaxis: { tickformat: m.chart.y?.[0] < 1 ? ".0%" : undefined, autorange: true, rangemode: "tozero" } }}
                   />
+                  {m.chart.note && <p className="footnote" style={{ marginTop: 4 }}>{m.chart.note}</p>}
                 </div>
               )}
               {m.table && m.table.length > 0 && (

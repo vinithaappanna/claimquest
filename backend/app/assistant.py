@@ -111,7 +111,9 @@ def _answer_revenue_at_stake(db: Session) -> dict:
                    "billed_charges": _fmt_money(r["charges_at_stake"]),
                    "modeled_collectible": _fmt_money(r["est_recoverable"])} for r in roots],
         "chart": {"type": "bar", "title": "Modeled collectible by denial category (hypothetical)",
-                  "x": [r["category"] for r in roots], "y": [r["est_recoverable"] for r in roots]},
+                  "x": [r["category"] for r in roots], "y": [r["est_recoverable"] for r in roots],
+                  "note": "Hypothetical scenario estimate - historical paid-amount basis x 65% recovery "
+                          "assumption; not realized revenue. Billed charges are not collectible revenue."},
     }
 
 
