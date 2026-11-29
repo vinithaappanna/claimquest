@@ -14,7 +14,7 @@
 2. **Claims explorer** — search (claim #, procedure, member), filters (status,
    payer, category, min risk), sort, pagination (25/page), claim detail with
    adjudication timeline and model explanation.
-3. **Denial analytics** — top reasons with root cause and recommended action,
+3. **Denial analytics** — top recorded reasons with recommended action,
    payer patterns, procedure categories, root-cause recoverable revenue.
 4. **Risk predictions** — model metrics (both evaluation sets), band distribution,
    open high-risk exposure, highest-risk claims with explanations.
@@ -34,7 +34,7 @@
 ## Functional requirements (acceptance criteria live in epics-stories.md)
 - FR-1 Every KPI on the dashboard is computed from the database at request time.
 - FR-2 Explorer filters compose (status + payer + category + risk + search).
-- FR-3 Every denied claim shows reason, root cause and recommended action.
+- FR-3 Every denied claim shows its recorded reason (a payer-supplied label, not a proven root cause) and a recommended action.
 - FR-4 Every claim carries a model risk score, band and up to 3 factors.
 - FR-5 Simulator rejects unknown categories and out-of-range percentages (400).
 - FR-6 Assistant answers are grounded in live aggregations; on LLM failure the

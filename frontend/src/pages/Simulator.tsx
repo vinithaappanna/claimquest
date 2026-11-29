@@ -91,8 +91,8 @@ export default function SimulatorPage() {
           ) : !result ? null : (
             <>
               <div className="kpi-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
-                <KpiCard label="Denials avoided" value={result.projected.denials_avoided.toLocaleString()} sub={`${fmtPct(result.baseline.denial_rate)} → ${fmtPct(result.projected.denial_rate)}`} />
-                <KpiCard label="Revenue recovered" value={fmtMoney(result.projected.revenue_recovered)} sub={`at ${fmtPct(result.assumptions.recovery_rate, 0)} recovery`} />
+                <KpiCard label="Denials avoided (hypothetical)" value={result.projected.denials_avoided.toLocaleString()} sub={`${fmtPct(result.baseline.denial_rate)} → ${fmtPct(result.projected.denial_rate)}`} />
+                <KpiCard label="Modeled collectible amount" value={fmtMoney(result.projected.modeled_collectible)} sub={`hypothetical · paid-amount basis at ${fmtPct(result.assumptions.recovery_rate, 0)} recovery`} />
               </div>
               <Card title="Projected impact" subtitle={running ? "Updating..." : undefined}>
                 <Plot
@@ -100,10 +100,10 @@ export default function SimulatorPage() {
                   data={[
                     {
                       x: result.per_category.filter((c: any) => c.reduction_applied > 0).map((c: any) => c.category),
-                      y: result.per_category.filter((c: any) => c.reduction_applied > 0).map((c: any) => c.revenue_recovered),
+                      y: result.per_category.filter((c: any) => c.reduction_applied > 0).map((c: any) => c.modeled_collectible),
                       type: "bar",
                       marker: { color: TRACE_COLORS.primary },
-                      name: "Recovered revenue",
+                      name: "Modeled collectible (hypothetical)",
                     },
                   ]}
                   layout={{ yaxis: { tickprefix: "$", tickformat: "~s" }, showlegend: false }}
@@ -122,8 +122,10 @@ export default function SimulatorPage() {
               </Card>
               <Card title="Assumptions">
                 <p className="footnote" style={{ marginTop: 0 }}>
-                  {result.assumptions.note} Recovery rate {fmtPct(result.assumptions.recovery_rate, 0)}; processing-time
-                  elasticity {result.assumptions.processing_day_elasticity}. See docs/product/assumptions.md.
+                  {result.assumptions.note} Amount basis: {result.assumptions.amount_basis}; recovery rate{" "}
+                  {fmtPct(result.assumptions.recovery_rate, 0)}; processing-time elasticity{" "}
+                  {result.assumptions.processing_day_elasticity}. Billed charges are not collectible revenue. See
+                  docs/product/assumptions.md.
                 </p>
                 <p style={{ fontSize: 13.5 }}>{result.narrative}</p>
               </Card>

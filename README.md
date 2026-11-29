@@ -16,7 +16,7 @@ explainable ML and an AI assistant.
 |---|---|
 | Executive dashboard | Claims volume, denial rate, reimbursement, processing time, monthly trends, prior-period deltas |
 | Claims explorer | Search, composable filters (status, payer, category, min risk), pagination, claim detail with adjudication timeline |
-| Denial analytics | Top reasons with root cause and recommended action, payer patterns, procedure categories, recoverable revenue by root cause |
+| Denial analytics | Top recorded reasons with recommended actions, payer patterns, procedure categories, recoverable revenue by category |
 | Risk predictions | Logistic-regression denial-risk model with per-claim explanations, honest dual evaluation (dev split + independent holdout) |
 | What-if simulator | Per-category intervention sliders -> avoided denials, recovered revenue, rate and processing-time movement |
 | AI assistant | Natural-language answers from live data; deterministic analytics engine by default, optional LLM (OpenAI-compatible) with automatic fallback |

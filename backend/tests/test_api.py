@@ -90,6 +90,10 @@ def test_predictions_summary_and_high_risk(client, auth_headers):
     assert len(hr["items"]) == 5
     scores = [i["risk_score"] for i in hr["items"]]
     assert scores == sorted(scores, reverse=True)
+    # Default scope is the actionable queue: unadjudicated (pending) claims only.
+    assert all(i["status"] == "pending" for i in hr["items"])
+    hist = client.get("/api/predictions/high-risk?limit=5&scope=history", headers=auth_headers).json()
+    assert all(i["status"] != "pending" for i in hist["items"])
 
 
 def test_simulator_happy_path(client, auth_headers):
@@ -97,7 +101,7 @@ def test_simulator_happy_path(client, auth_headers):
     assert res.status_code == 200
     body = res.json()
     assert body["projected"]["denied"] < body["baseline"]["denied"]
-    assert body["projected"]["revenue_recovered"] > 0
+    assert body["projected"]["modeled_collectible"] > 0
     assert body["assumptions"]["recovery_rate"] == 0.65
 
 

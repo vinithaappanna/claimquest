@@ -20,7 +20,7 @@ any of them with the SQL in `docs/eda-queries.sql` or the API endpoints.
 - **Submission channel**: paper 17.6% vs electronic 17.4% — a small effect now
   that provider and auth effects dominate (channel matters less than lore says).
 - **Top single reason**: "Member not found in payer system" (817 denials) —
-  an eligibility-data problem, matching its front-desk root cause.
+  an eligibility-data problem, consistent with its recorded front-desk reason label.
 
 ## Shape checks used to design the UI
 - Volume grows ~2%/month with a January/March peak and summer trough, so trend
@@ -32,7 +32,7 @@ any of them with the SQL in `docs/eda-queries.sql` or the API endpoints.
 
 ## Implications carried into the product
 1. Root-cause grouping matters more than raw reason codes → denial analytics
-   leads with reasons but rolls up to root causes with recoverable dollars.
+   leads with recorded reason labels and attaches recoverable-dollar estimates.
 2. Auth gaps are preventable and high-value → simulator defaults highlight
    Eligibility and Authorization sliders.
 3. Payer comparisons need rate AND volume → payer table shows both; the

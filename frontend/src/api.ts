@@ -53,7 +53,8 @@ export const api = {
   claimDetail: (claimNumber: string) => request<any>(`/claims/${encodeURIComponent(claimNumber)}`),
   denialsSummary: () => request<any>("/denials/summary"),
   predictionsSummary: () => request<any>("/predictions/summary"),
-  highRisk: (limit = 20) => request<any>(`/predictions/high-risk?limit=${limit}`),
+  highRisk: (limit = 20, scope: "open" | "history" = "open") =>
+    request<any>(`/predictions/high-risk?limit=${limit}&scope=${scope}`),
   simulate: (reductions: Record<string, number>) =>
     request<any>("/simulator", { method: "POST", body: JSON.stringify({ reductions }) }),
   assistantSuggestions: () => request<{ questions: string[] }>("/assistant/suggestions"),

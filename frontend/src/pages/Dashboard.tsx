@@ -70,8 +70,16 @@ export default function DashboardPage() {
               },
             ]}
             layout={{
-              yaxis: { title: "Claims" },
-              yaxis2: { title: "Denial rate", overlaying: "y", side: "right", tickformat: ".0%", gridcolor: "rgba(0,0,0,0)" },
+              margin: { l: 60, r: 70, t: 10, b: 40 },
+              yaxis: { title: { text: "Claims", standoff: 8 }, automargin: true },
+              yaxis2: {
+                title: { text: "Denial rate", standoff: 8 },
+                overlaying: "y",
+                side: "right",
+                tickformat: ".0%",
+                gridcolor: "rgba(0,0,0,0)",
+                automargin: true,
+              },
             }}
           />
         </Card>
@@ -122,7 +130,7 @@ export default function DashboardPage() {
               <Link to="/risk">Risk Predictions</Link> page.
             </div>
             <div>
-              <strong>Size an intervention:</strong> estimate recovered revenue from reducing specific denial categories in the{" "}
+              <strong>Size an intervention:</strong> model hypothetical collectible revenue from reducing specific denial categories in the{" "}
               <Link to="/simulator">What-If Simulator</Link>.
             </div>
             <div>

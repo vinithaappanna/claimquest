@@ -6,7 +6,7 @@ defaults for a synthetic demonstration, exposed in the UI wherever they apply.
 
 | # | Assumption | Value | Where it is used | Rationale |
 |---|---|---|---|---|
-| A1 | Recovery rate on avoided denials | 65% | Simulator, root-cause "est. recoverable" | Not every avoided denial becomes collected revenue; 65% is a deliberately conservative placeholder |
+| A1 | Recovery rate on avoided denials | 65% | Simulator, category "est. recoverable" | Not every avoided denial becomes collected revenue; 65% is a deliberately conservative placeholder, applied to historical paid amounts (never billed charges) |
 | A2 | Processing-time elasticity | 0.4 | Simulator | Each 10% denial reduction trims average processing days ~4% (fewer touches per claim) |
 | A3 | Denial reduction applies linearly | — | Simulator | Reductions scale the current 24-month baseline; ignores saturation and interaction effects |
 | A4 | Synthetic usage telemetry | — | Product Insights | 180 fictional users at 8 fictional accounts; adoption curves are generated, not measured |

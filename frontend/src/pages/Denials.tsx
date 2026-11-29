@@ -29,7 +29,7 @@ export default function DenialsPage() {
     <div>
       <div className="page-head">
         <h2>Denial Analytics</h2>
-        <p>Reasons, payer patterns, procedure categories and root causes.</p>
+        <p>Reasons, payer patterns and procedure categories behind recorded denials.</p>
       </div>
 
       <div className="grid-2">
@@ -82,7 +82,7 @@ export default function DenialsPage() {
           />
         </Card>
 
-        <Card title="Recoverable revenue by root cause" subtitle={`Assumes 65% recovery on avoided denials (documented assumption)`}>
+        <Card title="Recoverable revenue by denial category" subtitle={`Assumes 65% recovery on avoided denials (documented assumption)`}>
           <Plot
             height={320}
             data={[
@@ -100,7 +100,7 @@ export default function DenialsPage() {
         </Card>
       </div>
 
-      <Card title="Top denial reasons" subtitle="With root cause and the action ClaimQuest recommends">
+      <Card title="Top denial reasons" subtitle="Recorded reason labels (not proven root causes) and the action ClaimQuest recommends">
         <div style={{ overflowX: "auto" }}>
           <table className="data">
             <thead>

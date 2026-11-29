@@ -222,7 +222,7 @@ def predictions_summary(db: Session = Depends(get_db), _: str = Depends(auth.req
             """
             SELECT count(*) AS n, COALESCE(sum(c.charge_amount), 0)::float AS charges
             FROM predictions pr JOIN claims c ON c.id = pr.claim_id
-            WHERE pr.risk_band = 'high' AND c.status <> 'denied'
+            WHERE pr.risk_band = 'high' AND c.status = 'pending'
             """
         )
     ).one()
@@ -230,6 +230,8 @@ def predictions_summary(db: Session = Depends(get_db), _: str = Depends(auth.req
         "metrics": metrics,
         "scored_claims": scored,
         "band_distribution": {b.risk_band: b.count for b in bands},
+        # Actionable queue = pending claims only. Adjudicated claims (paid/denied)
+        # are scored retrospectively and must not be presented as an open worklist.
         "open_high_risk": {"count": high_value.n, "charges_at_risk": high_value.charges},
     }
 
@@ -237,18 +239,25 @@ def predictions_summary(db: Session = Depends(get_db), _: str = Depends(auth.req
 @router.get("/predictions/high-risk")
 def high_risk(
     limit: int = Query(20, ge=1, le=100),
+    scope: str = Query("open", pattern="^(open|history)$"),
     db: Session = Depends(get_db),
     _: str = Depends(auth.require_user),
 ):
+    # scope=open: actionable queue of unadjudicated (pending) claims.
+    # scope=history: retrospective scoring of adjudicated claims; the training
+    # window overlaps earlier months of the same dataset, so historical scores
+    # are partly in-sample and illustrative only.
+    status_clause = "c.status = 'pending'" if scope == "open" else "c.status <> 'pending'"
     rows = db.execute(
         text(
-            """
+            f"""
             SELECT c.claim_number, c.service_date, c.status, c.charge_amount::float AS charge,
                    p.name AS payer, pc.description AS procedure, pr.risk_score, pr.risk_band, pr.top_factors
             FROM predictions pr
             JOIN claims c ON c.id = pr.claim_id
             JOIN payers p ON p.id = c.payer_id
             JOIN procedures pc ON pc.id = c.procedure_id
+            WHERE {status_clause}
             ORDER BY pr.risk_score DESC LIMIT :lim
             """
         ),

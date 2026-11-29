@@ -6,7 +6,7 @@
 - **Frustrations**: Queue sorted by age, not value; denial codes cryptic; no way to
   see whether a prevention idea is worth pitching.
 - **ClaimQuest fit**: Risk Predictions ranks claims by risk x charge with the
-  factors behind each score; claim detail shows root cause and recommended action.
+  factors behind each score; claim detail shows the recorded reason and recommended action.
 
 ### Journey: working the morning queue
 | Stage | Today (pain) | With ClaimQuest |
@@ -21,7 +21,7 @@
 - **Goals**: Show quarter-over-quarter improvement; justify process changes with numbers.
 - **Frustrations**: Cannot quantify "if we fix eligibility checks, what do we get?"
 - **ClaimQuest fit**: What-If Simulator converts proposed fixes into dollars and
-  denial-rate movement with stated assumptions; Denial Analytics shows root causes.
+  denial-rate movement with stated assumptions; Denial Analytics shows recorded reason categories.
 
 ### Journey: building the quarterly plan
 | Stage | Today (pain) | With ClaimQuest |

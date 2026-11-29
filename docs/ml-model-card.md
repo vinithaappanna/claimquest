@@ -51,7 +51,7 @@ holdout was inspected.
 
 The gap between development and holdout metrics is mostly the member-history
 encoding, which cannot transfer to members that do not exist in the new sample.
-Directionally the model still ranks risk usefully: high-band claims deny at a
+Measured band enrichment shows ranking adds value over random triage within this synthetic world: high-band claims deny at a
 materially higher rate than low-band claims (covered by a test).
 
 ## Limitations

@@ -8,7 +8,7 @@ operational fix buys the most recovery.
 
 ## Problem
 - Denials are discovered late (post-adjudication) and worked reactively.
-- Denial reasons are heterogeneous; root causes stay hidden in codes.
+- Denial reasons are heterogeneous; payer reason codes are labels, and the operational causes behind them stay hidden.
 - Teams cannot size interventions, so prevention loses to rework every quarter.
 
 ## Target customers

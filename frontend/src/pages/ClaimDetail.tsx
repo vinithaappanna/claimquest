@@ -74,7 +74,7 @@ export default function ClaimDetailPage() {
             <Card title="Denial analysis" subtitle={`${claim.denial_code} · ${claim.denial_category}`}>
               <p style={{ fontSize: 13.5, marginTop: 0 }}>{claim.denial_description}</p>
               <p style={{ fontSize: 13 }}>
-                <strong>Likely root cause:</strong> {claim.root_cause}
+                <strong>Recorded reason category:</strong> {claim.root_cause}
               </p>
               <p style={{ fontSize: 13 }}>
                 <strong>Recommended action:</strong> {claim.recommended_action}

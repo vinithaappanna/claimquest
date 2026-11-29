@@ -25,8 +25,8 @@ most are enforced by automated tests (backend/tests/).
 
 ## Epic C: Denial analytics
 - **C1** As Marcus, I see top denial reasons with counts, share, dollars at
-  stake, root cause and a recommended action.
-  - AC: reason shares sum to ~1 and every reason has non-empty root cause and action (test_api.denials_summary_consistency).
+  stake, the recorded reason label and a recommended action.
+  - AC: reason shares sum to ~1 and every reason has a non-empty recorded-label hypothesis and action (test_api.denials_summary_consistency).
 - **C2** As Marcus, I compare payers and procedure categories by denial rate.
   - AC: payer and category tables include claims, denied and rate; charts render in the UI.
 
