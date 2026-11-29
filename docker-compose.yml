@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: claimquest
+      POSTGRES_PASSWORD: claimquest
+      POSTGRES_DB: claimquest
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U claimquest"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "5432:5432"
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg2://claimquest:claimquest@db:5432/claimquest
+      CLAIMQUEST_DEMO_USERNAME: ${CLAIMQUEST_DEMO_USERNAME:-demo}
+      CLAIMQUEST_DEMO_PASSWORD: ${CLAIMQUEST_DEMO_PASSWORD:-claimquest-demo}
+      CLAIMQUEST_SECRET_KEY: ${CLAIMQUEST_SECRET_KEY:-change-me-in-production}
+      SEED_CLAIMS: ${SEED_CLAIMS:-52000}
+      SEED_ON_START: ${SEED_ON_START:-true}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  web:
+    build: ./frontend
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+
+volumes:
+  pgdata:

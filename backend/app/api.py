@@ -1,0 +1,297 @@
+"""HTTP API surface. All routes except /api/health and /api/auth/* require a
+bearer token from the demo login."""
+from __future__ import annotations
+
+import json
+from datetime import date
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from . import analytics, assistant, auth
+from .db import get_db
+from .simulator import run_simulation
+
+router = APIRouter(prefix="/api")
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=80)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class AssistantRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=1000)
+
+
+class SimulatorRequest(BaseModel):
+    reductions: dict[str, float] = Field(default_factory=dict)
+
+
+@router.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@router.post("/auth/login")
+def login(body: LoginRequest):
+    if not auth.check_credentials(body.username, body.password):
+        raise HTTPException(401, "Invalid username or password")
+    return {"token": auth.issue_token(body.username), "user": {"username": body.username}}
+
+
+@router.get("/auth/me")
+def me(user: str = Depends(auth.require_user)):
+    return {"username": user}
+
+
+@router.get("/meta/filters")
+def meta_filters(db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+    return analytics.filter_meta(db)
+
+
+@router.get("/dashboard/summary")
+def dashboard_summary(
+    from_d: date | None = Query(None, alias="from"),
+    to_d: date | None = Query(None, alias="to"),
+    db: Session = Depends(get_db),
+    _: str = Depends(auth.require_user),
+):
+    if from_d and to_d and from_d > to_d:
+        raise HTTPException(400, "from must be on or before to")
+    return analytics.kpi_summary(db, from_d, to_d)
+
+
+@router.get("/dashboard/trend")
+def dashboard_trend(db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+    return analytics.monthly_trend(db)
+
+
+CLAIM_SORTS = {
+    "service_date": "c.service_date",
+    "charge_amount": "c.charge_amount",
+    "paid_amount": "c.paid_amount",
+    "risk": "pr.risk_score",
+}
+
+
+@router.get("/claims")
+def list_claims(
+    search: str | None = Query(None, max_length=80),
+    status: Literal["paid", "denied", "pending"] | None = None,
+    payer_id: int | None = None,
+    category: str | None = Query(None, max_length=60),
+    from_d: date | None = Query(None, alias="from"),
+    to_d: date | None = Query(None, alias="to"),
+    min_risk: float | None = Query(None, ge=0, le=1),
+    sort: str = Query("service_date"),
+    order: Literal["asc", "desc"] = "desc",
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+    db: Session = Depends(get_db),
+    _: str = Depends(auth.require_user),
+):
+    clauses, params = [], {}
+    if search:
+        clauses.append("(c.claim_number ILIKE :q OR pc.code ILIKE :q OR pc.description ILIKE :q OR m.member_ref ILIKE :q)")
+        params["q"] = f"%{search}%"
+    if status:
+        clauses.append("c.status = :status")
+        params["status"] = status
+    if payer_id:
+        clauses.append("c.payer_id = :payer_id")
+        params["payer_id"] = payer_id
+    if category:
+        clauses.append("pc.category = :category")
+        params["category"] = category
+    if from_d:
+        clauses.append("c.service_date >= :from_d")
+        params["from_d"] = from_d
+    if to_d:
+        clauses.append("c.service_date <= :to_d")
+        params["to_d"] = to_d
+    if min_risk is not None:
+        clauses.append("pr.risk_score >= :min_risk")
+        params["min_risk"] = min_risk
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    order_col = CLAIM_SORTS.get(sort, "c.service_date")
+
+    base = f"""
+        FROM claims c
+        JOIN payers p ON p.id = c.payer_id
+        JOIN providers pv ON pv.id = c.provider_id
+        JOIN procedures pc ON pc.id = c.procedure_id
+        JOIN members m ON m.id = c.member_id
+        LEFT JOIN predictions pr ON pr.claim_id = c.id
+        {where}
+    """
+    total = db.execute(text(f"SELECT count(*) {base}"), params).scalar()
+    rows = db.execute(
+        text(
+            f"""
+            SELECT c.claim_number, c.service_date, c.status, c.charge_amount::float AS charge,
+                   c.paid_amount::float AS paid, p.name AS payer, pv.name AS provider,
+                   pc.code AS procedure_code, pc.description AS procedure, pc.category,
+                   m.member_ref, pr.risk_score, pr.risk_band
+            {base}
+            ORDER BY {order_col} {order.upper()} NULLS LAST, c.claim_number
+            LIMIT :limit OFFSET :offset
+            """
+        ),
+        {**params, "limit": page_size, "offset": (page - 1) * page_size},
+    ).all()
+    return {
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "items": [dict(r._mapping) for r in rows],
+    }
+
+
+@router.get("/claims/{claim_number}")
+def claim_detail(claim_number: str, db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+    row = db.execute(
+        text(
+            """
+            SELECT c.id, c.claim_number, c.service_date, c.received_date, c.processed_date,
+                   c.status, c.charge_amount::float AS charge, c.paid_amount::float AS paid,
+                   c.submission_channel, c.prior_auth_obtained, c.units,
+                   p.name AS payer, p.payer_type, pv.name AS provider, pv.specialty, pv.state,
+                   pc.code AS procedure_code, pc.description AS procedure, pc.category,
+                   m.member_ref, m.age_band, m.plan_type,
+                   dr.code AS denial_code, dr.description AS denial_description,
+                   dr.category AS denial_category, dr.root_cause, dr.recommended_action,
+                   pr.risk_score, pr.risk_band, pr.top_factors, pr.model_version
+            FROM claims c
+            JOIN payers p ON p.id = c.payer_id
+            JOIN providers pv ON pv.id = c.provider_id
+            JOIN procedures pc ON pc.id = c.procedure_id
+            JOIN members m ON m.id = c.member_id
+            LEFT JOIN denial_reasons dr ON dr.id = c.denial_reason_id
+            LEFT JOIN predictions pr ON pr.claim_id = c.id
+            WHERE c.claim_number = :cn
+            """
+        ),
+        {"cn": claim_number},
+    ).first()
+    if row is None:
+        raise HTTPException(404, f"claim {claim_number} not found")
+    detail = dict(row._mapping)
+    if detail.get("top_factors"):
+        detail["top_factors"] = json.loads(detail["top_factors"])
+    events = db.execute(
+        text("SELECT event_type, event_date, note FROM claim_events WHERE claim_id = :id ORDER BY event_date, id"),
+        {"id": detail["id"]},
+    ).all()
+    detail["events"] = [dict(e._mapping) for e in events]
+    detail.pop("id")
+    return detail
+
+
+@router.get("/denials/summary")
+def denials_summary(db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+    return {
+        "by_reason": analytics.denials_by_reason(db),
+        "by_payer": analytics.denials_by_payer(db),
+        "by_category": analytics.denials_by_category(db),
+        "root_causes": analytics.root_causes(db),
+        "trend": analytics.denial_trend(db),
+    }
+
+
+@router.get("/predictions/summary")
+def predictions_summary(db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+    import os
+
+    from . import config
+
+    metrics = {}
+    path = os.path.join(config.MODEL_DIR, "metrics.json")
+    if os.path.exists(path):
+        with open(path) as fh:
+            metrics = json.load(fh)
+    bands = db.execute(
+        text("SELECT risk_band, count(*) FROM predictions GROUP BY risk_band")
+    ).all()
+    scored = db.execute(text("SELECT count(*) FROM predictions")).scalar() or 0
+    high_value = db.execute(
+        text(
+            """
+            SELECT count(*) AS n, COALESCE(sum(c.charge_amount), 0)::float AS charges
+            FROM predictions pr JOIN claims c ON c.id = pr.claim_id
+            WHERE pr.risk_band = 'high' AND c.status <> 'denied'
+            """
+        )
+    ).one()
+    return {
+        "metrics": metrics,
+        "scored_claims": scored,
+        "band_distribution": {b.risk_band: b.count for b in bands},
+        "open_high_risk": {"count": high_value.n, "charges_at_risk": high_value.charges},
+    }
+
+
+@router.get("/predictions/high-risk")
+def high_risk(
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    _: str = Depends(auth.require_user),
+):
+    rows = db.execute(
+        text(
+            """
+            SELECT c.claim_number, c.service_date, c.status, c.charge_amount::float AS charge,
+                   p.name AS payer, pc.description AS procedure, pr.risk_score, pr.risk_band, pr.top_factors
+            FROM predictions pr
+            JOIN claims c ON c.id = pr.claim_id
+            JOIN payers p ON p.id = c.payer_id
+            JOIN procedures pc ON pc.id = c.procedure_id
+            ORDER BY pr.risk_score DESC LIMIT :lim
+            """
+        ),
+        {"lim": limit},
+    ).all()
+    items = []
+    for r in rows:
+        d = dict(r._mapping)
+        d["top_factors"] = json.loads(d["top_factors"]) if d["top_factors"] else []
+        items.append(d)
+    return {"items": items}
+
+
+@router.post("/simulator")
+def simulator(body: SimulatorRequest, db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+    try:
+        return run_simulation(db, body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.get("/assistant/suggestions")
+def assistant_suggestions(_: str = Depends(auth.require_user)):
+    return {"questions": assistant.SUGGESTED_QUESTIONS}
+
+
+@router.post("/assistant")
+def assistant_ask(body: AssistantRequest, db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+    return assistant.answer(db, body.question)
+
+
+@router.get("/insights")
+def insights(db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+    product = analytics.product_insights(db)
+    kpi = analytics.kpi_summary(db)
+    return {
+        "product": product,
+        "business": {
+            "denial_rate": kpi["denial_rate"],
+            "denial_rate_delta": kpi["deltas"].get("denial_rate"),
+            "total_paid": kpi["total_paid"],
+            "avg_processing_days": kpi["avg_processing_days"],
+            "avg_processing_delta": kpi["deltas"].get("avg_processing_days"),
+        },
+        "note": "Usage telemetry is synthetic, generated to demonstrate the insights capability.",
+    }

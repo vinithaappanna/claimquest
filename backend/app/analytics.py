@@ -1,0 +1,280 @@
+"""Shared analytical queries used by the API, assistant and simulator.
+
+Everything here is computed from the database at request time, so dashboards
+always reflect the seeded data. All values derive from synthetic claims.
+"""
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+from sqlalchemy import case, func, text
+from sqlalchemy.orm import Session
+
+from .models import Claim, DenialReason, Member, Payer, Procedure, ProductEvent, Provider
+
+
+def date_bounds(db: Session) -> tuple[date, date]:
+    lo, hi = db.query(func.min(Claim.service_date), func.max(Claim.service_date)).one()
+    return lo, hi
+
+
+def kpi_summary(db: Session, from_d: date | None = None, to_d: date | None = None) -> dict:
+    lo, hi = date_bounds(db)
+    from_d = from_d or lo
+    to_d = to_d or hi
+    span_days = (to_d - from_d).days + 1
+
+    def aggregate(f: date, t: date) -> dict:
+        row = db.execute(
+            text(
+                """
+                SELECT count(*) AS claims,
+                       count(*) FILTER (WHERE status <> 'pending') AS decided,
+                       count(*) FILTER (WHERE status = 'denied') AS denied,
+                       count(*) FILTER (WHERE status = 'pending') AS pending,
+                       COALESCE(sum(charge_amount), 0) AS charges,
+                       COALESCE(sum(paid_amount), 0) AS paid,
+                       COALESCE(avg(processed_date - received_date)
+                                FILTER (WHERE processed_date IS NOT NULL), 0) AS avg_days
+                FROM claims WHERE service_date BETWEEN :f AND :t
+                """
+            ),
+            {"f": f, "t": t},
+        ).one()
+        decided = row.decided or 0
+        return {
+            "claims": row.claims,
+            "denied": row.denied,
+            "pending": row.pending,
+            "denial_rate": (row.denied / decided) if decided else 0.0,
+            "total_charges": float(row.charges),
+            "total_paid": float(row.paid),
+            "avg_processing_days": round(float(row.avg_days), 1),
+        }
+
+    current = aggregate(from_d, to_d)
+    prior_to = from_d - timedelta(days=1)
+    prior_from = prior_to - timedelta(days=span_days - 1)
+    prior = aggregate(max(lo, prior_from), prior_to) if prior_to >= lo else None
+
+    def delta(key: str):
+        if not prior or not prior.get(key):
+            return None
+        base = prior[key]
+        return round((current[key] - base) / base, 4) if base else None
+
+    return {
+        "from": from_d.isoformat(),
+        "to": to_d.isoformat(),
+        **current,
+        "prior_period": {"from": prior_from.isoformat(), "to": prior_to.isoformat(), **prior} if prior else None,
+        "deltas": {k: delta(k) for k in ["claims", "denial_rate", "total_paid", "avg_processing_days"]},
+    }
+
+
+def monthly_trend(db: Session) -> list[dict]:
+    rows = db.execute(
+        text(
+            """
+            SELECT date_trunc('month', service_date)::date AS month,
+                   count(*) AS claims,
+                   count(*) FILTER (WHERE status = 'denied') AS denied,
+                   count(*) FILTER (WHERE status <> 'pending') AS decided,
+                   COALESCE(sum(paid_amount), 0) AS paid,
+                   COALESCE(sum(charge_amount), 0) AS charges,
+                   COALESCE(avg(processed_date - received_date)
+                            FILTER (WHERE processed_date IS NOT NULL), 0) AS avg_days
+            FROM claims GROUP BY 1 ORDER BY 1
+            """
+        )
+    ).all()
+    return [
+        {
+            "month": r.month.isoformat(),
+            "claims": r.claims,
+            "denied": r.denied,
+            "denial_rate": round(r.denied / r.decided, 4) if r.decided else 0,
+            "paid": float(r.paid),
+            "charges": float(r.charges),
+            "avg_processing_days": round(float(r.avg_days), 1),
+        }
+        for r in rows
+    ]
+
+
+def denials_by_reason(db: Session, limit: int = 12) -> list[dict]:
+    rows = db.execute(
+        text(
+            """
+            SELECT dr.code, dr.description, dr.category, dr.root_cause, dr.recommended_action,
+                   count(*) AS denied, COALESCE(sum(c.charge_amount), 0) AS charges_at_stake
+            FROM claims c JOIN denial_reasons dr ON dr.id = c.denial_reason_id
+            GROUP BY dr.id, dr.code, dr.description, dr.category, dr.root_cause, dr.recommended_action
+            ORDER BY denied DESC LIMIT :lim
+            """
+        ),
+        {"lim": limit},
+    ).all()
+    total = sum(r.denied for r in rows) or 1
+    return [
+        {
+            "code": r.code, "description": r.description, "category": r.category,
+            "root_cause": r.root_cause, "recommended_action": r.recommended_action,
+            "denied": r.denied, "share": round(r.denied / total, 4),
+            "charges_at_stake": float(r.charges_at_stake),
+        }
+        for r in rows
+    ]
+
+
+def denials_by_payer(db: Session) -> list[dict]:
+    rows = db.execute(
+        text(
+            """
+            SELECT p.name, p.payer_type,
+                   count(*) AS claims,
+                   count(*) FILTER (WHERE c.status <> 'pending') AS decided,
+                   count(*) FILTER (WHERE c.status = 'denied') AS denied,
+                   COALESCE(sum(c.paid_amount), 0) AS paid,
+                   COALESCE(avg(c.processed_date - c.received_date)
+                            FILTER (WHERE c.processed_date IS NOT NULL), 0) AS avg_days
+            FROM claims c JOIN payers p ON p.id = c.payer_id
+            GROUP BY p.id, p.name, p.payer_type ORDER BY claims DESC
+            """
+        )
+    ).all()
+    return [
+        {
+            "payer": r.name, "payer_type": r.payer_type, "claims": r.claims,
+            "denied": r.denied,
+            "denial_rate": round(r.denied / r.decided, 4) if r.decided else 0,
+            "paid": float(r.paid), "avg_processing_days": round(float(r.avg_days), 1),
+        }
+        for r in rows
+    ]
+
+
+def denials_by_category(db: Session) -> list[dict]:
+    rows = db.execute(
+        text(
+            """
+            SELECT pc.category,
+                   count(*) AS claims,
+                   count(*) FILTER (WHERE c.status <> 'pending') AS decided,
+                   count(*) FILTER (WHERE c.status = 'denied') AS denied
+            FROM claims c JOIN procedures pc ON pc.id = c.procedure_id
+            GROUP BY pc.category ORDER BY denied DESC
+            """
+        )
+    ).all()
+    return [
+        {"category": r.category, "claims": r.claims, "denied": r.denied,
+         "denial_rate": round(r.denied / r.decided, 4) if r.decided else 0}
+        for r in rows
+    ]
+
+
+def root_causes(db: Session) -> list[dict]:
+    rows = db.execute(
+        text(
+            """
+            SELECT dr.category, count(*) AS denied,
+                   COALESCE(sum(c.charge_amount), 0) AS charges_at_stake,
+                   COALESCE(sum(c.charge_amount) * 0.65, 0) AS est_recoverable
+            FROM claims c JOIN denial_reasons dr ON dr.id = c.denial_reason_id
+            GROUP BY dr.category ORDER BY denied DESC
+            """
+        )
+    ).all()
+    return [
+        {"category": r.category, "denied": r.denied,
+         "charges_at_stake": float(r.charges_at_stake),
+         "est_recoverable": round(float(r.est_recoverable), 2)}
+        for r in rows
+    ]
+
+
+def denial_trend(db: Session) -> list[dict]:
+    trend = monthly_trend(db)
+    return [{"month": t["month"], "denial_rate": t["denial_rate"], "denied": t["denied"]} for t in trend]
+
+
+def filter_meta(db: Session) -> dict:
+    payers = db.query(Payer.id, Payer.name).order_by(Payer.name).all()
+    providers = db.query(Provider.id, Provider.name).order_by(Provider.name).all()
+    categories = [r[0] for r in db.query(Procedure.category).distinct().order_by(Procedure.category)]
+    lo, hi = date_bounds(db)
+    return {
+        "payers": [{"id": p.id, "name": p.name} for p in payers],
+        "providers": [{"id": p.id, "name": p.name} for p in providers],
+        "procedure_categories": categories,
+        "statuses": ["paid", "denied", "pending"],
+        "date_range": {"min": lo.isoformat(), "max": hi.isoformat()},
+    }
+
+
+def product_insights(db: Session) -> dict:
+    rows = db.execute(
+        text(
+            """
+            WITH bounds AS (
+                SELECT max(occurred_at) AS latest, max(occurred_at) - interval '7 days' AS wk
+                FROM product_events
+            ),
+            weekly AS (
+                SELECT count(DISTINCT user_ref) AS wau FROM product_events, bounds
+                WHERE occurred_at >= bounds.wk
+            ),
+            prev_weekly AS (
+                SELECT count(DISTINCT user_ref) AS prev_wau FROM product_events, bounds
+                WHERE occurred_at >= bounds.wk - interval '7 days' AND occurred_at < bounds.wk
+            ),
+            adoption AS (
+                SELECT feature, count(DISTINCT user_ref) AS users, count(*) AS events
+                FROM product_events GROUP BY feature
+            )
+            SELECT (SELECT wau FROM weekly) AS wau, (SELECT prev_wau FROM prev_weekly) AS prev_wau,
+                   (SELECT count(DISTINCT user_ref) FROM product_events) AS total_users,
+                   (SELECT count(DISTINCT account_name) FROM product_events) AS accounts
+            """
+        )
+    ).one()
+    adoption_rows = db.execute(
+        text(
+            "SELECT feature, count(DISTINCT user_ref) AS users, count(*) AS events "
+            "FROM product_events GROUP BY feature ORDER BY users DESC"
+        )
+    ).all()
+    total_users = rows.total_users or 1
+    monthly_assistant = db.execute(
+        text(
+            "SELECT date_trunc('month', occurred_at)::date AS month, count(DISTINCT user_ref) AS users "
+            "FROM product_events WHERE feature = 'assistant' GROUP BY 1 ORDER BY 1"
+        )
+    ).all()
+    funnel = db.execute(
+        text(
+            """
+            SELECT count(DISTINCT user_ref) FILTER (WHERE feature = 'dashboard') AS dashboard,
+                   count(DISTINCT user_ref) FILTER (WHERE feature = 'claims_explorer') AS explorer,
+                   count(DISTINCT user_ref) FILTER (WHERE feature = 'risk_predictions') AS risk,
+                   count(DISTINCT user_ref) FILTER (WHERE feature = 'simulator') AS simulator
+            FROM product_events
+            """
+        )
+    ).one()
+    return {
+        "wau": rows.wau,
+        "prev_wau": rows.prev_wau,
+        "wau_change": round((rows.wau - rows.prev_wau) / rows.prev_wau, 4) if rows.prev_wau else None,
+        "total_users": rows.total_users,
+        "accounts": rows.accounts,
+        "adoption": [
+            {"feature": r.feature, "users": r.users, "events": r.events,
+             "adoption_rate": round(r.users / total_users, 4)}
+            for r in adoption_rows
+        ],
+        "assistant_monthly_users": [{"month": r.month.isoformat(), "users": r.users} for r in monthly_assistant],
+        "funnel": {"dashboard": funnel.dashboard, "claims_explorer": funnel.explorer,
+                   "risk_predictions": funnel.risk, "simulator": funnel.simulator},
+    }

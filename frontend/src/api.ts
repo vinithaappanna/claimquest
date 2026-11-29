@@ -1,0 +1,63 @@
+const BASE = "/api";
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function getToken(): string | null {
+  return localStorage.getItem("cq_token");
+}
+export function setToken(token: string | null) {
+  if (token) localStorage.setItem("cq_token", token);
+  else localStorage.removeItem("cq_token");
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const token = getToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const res = await fetch(`${BASE}${path}`, { ...options, headers });
+  if (res.status === 401) {
+    setToken(null);
+    if (!path.startsWith("/auth/")) window.location.href = "/login";
+  }
+  if (!res.ok) {
+    let detail = `Request failed (${res.status})`;
+    try {
+      const body = await res.json();
+      if (body?.detail) detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+    } catch {}
+    throw new ApiError(res.status, detail);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  login: (username: string, password: string) =>
+    request<{ token: string }>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
+  me: () => request<{ username: string }>("/auth/me"),
+  filters: () => request<any>("/meta/filters"),
+  dashboardSummary: (from?: string, to?: string) =>
+    request<any>(`/dashboard/summary${from && to ? `?from=${from}&to=${to}` : ""}`),
+  dashboardTrend: () => request<any[]>("/dashboard/trend"),
+  claims: (params: Record<string, string | number | undefined>) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)])
+    ).toString();
+    return request<any>(`/claims?${qs}`);
+  },
+  claimDetail: (claimNumber: string) => request<any>(`/claims/${encodeURIComponent(claimNumber)}`),
+  denialsSummary: () => request<any>("/denials/summary"),
+  predictionsSummary: () => request<any>("/predictions/summary"),
+  highRisk: (limit = 20) => request<any>(`/predictions/high-risk?limit=${limit}`),
+  simulate: (reductions: Record<string, number>) =>
+    request<any>("/simulator", { method: "POST", body: JSON.stringify({ reductions }) }),
+  assistantSuggestions: () => request<{ questions: string[] }>("/assistant/suggestions"),
+  ask: (question: string) =>
+    request<any>("/assistant", { method: "POST", body: JSON.stringify({ question }) }),
+  insights: () => request<any>("/insights"),
+};
