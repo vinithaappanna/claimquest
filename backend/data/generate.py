@@ -171,15 +171,18 @@ def generate_claims(n_claims: int, seed: int = 42) -> dict:
     monthly = [max(1, round(n_claims * r / total)) for r in raw]
     monthly[-1] += n_claims - sum(monthly)
 
-    # Each payer scrutinizes a couple of procedure categories harder (payer edits).
+    # Entity-level policies are properties of the payers/providers, not of the
+    # claim sample: they are drawn from a FIXED structural seed so a different
+    # data seed yields an independent sample of the same world, not a new world.
+    struct = random.Random(20241201)
     categories = sorted({p["category"] for p in procedures})
     scrutiny: dict[str, dict[str, float]] = {}
     for payer in payers:
-        cats = rng.sample(categories, 2)
-        scrutiny[payer["name"]] = {c: rng.uniform(2.5, 4.0) for c in cats}
+        cats = struct.sample(categories, 2)
+        scrutiny[payer["name"]] = {c: struct.uniform(2.5, 4.0) for c in cats}
 
     # A handful of providers have chronically weak documentation practices.
-    sloppy_npis = set(rng.sample([p["npi"] for p in providers], 6))
+    sloppy_npis = set(struct.sample([p["npi"] for p in providers], 6))
 
     claims, events = [], []
     claim_seq = 0

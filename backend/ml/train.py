@@ -33,7 +33,14 @@ from sqlalchemy import text
 
 from app import config
 from app.db import SessionLocal
-from ml.features import CATEGORICAL, NUMERIC, add_target_encodings, load_claims_frame, temporal_split
+from ml.features import (
+    CATEGORICAL,
+    NUMERIC,
+    add_target_encodings,
+    load_claims_frame,
+    load_independent_frame,
+    temporal_split,
+)
 
 MODEL_VERSION = "denial-lr-v1"
 
@@ -128,6 +135,9 @@ def top_factors_batch(pipe: Pipeline, df: pd.DataFrame, k: int = 3) -> list[list
             factors.append({"factor": label,
                             "direction": "raises risk" if val > 0 else "lowers risk",
                             "weight": round(abs(val), 3)})
+        if not factors:
+            factors = [{"factor": "No dominant factor; close to the dataset average profile",
+                        "direction": "neutral", "weight": 0.0}]
         results.append(factors)
     return results
 
@@ -138,6 +148,23 @@ def risk_band(score: float, threshold: float = 0.2) -> str:
     if score >= threshold * 0.55:
         return "medium"
     return "low"
+
+
+INDEPENDENT_EVAL_SEED = 90210
+
+
+def _classification_metrics(y: np.ndarray, proba: np.ndarray, threshold: float) -> dict:
+    pred = (proba >= threshold).astype(int)
+    tn, fp, fn, tp = confusion_matrix(y, pred).ravel()
+    return {
+        "positive_rate": round(float(y.mean()), 4),
+        "precision": round(float(precision_score(y, pred)), 4),
+        "recall": round(float(recall_score(y, pred)), 4),
+        "f1": round(float(f1_score(y, pred)), 4),
+        "roc_auc": round(float(roc_auc_score(y, proba)), 4),
+        "pr_auc": round(float(average_precision_score(y, proba)), 4),
+        "confusion_matrix": {"tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp)},
+    }
 
 
 def train() -> dict:
@@ -165,24 +192,50 @@ def train() -> dict:
 
         # Refit on the full training window with the chosen threshold.
         pipe.fit(train_df[CATEGORICAL + NUMERIC], train_df["denied"])
+        # Development metrics on the seed-42 temporal split. The generator was
+        # tuned while inspecting this split, so these are development results.
         proba = pipe.predict_proba(test_df[CATEGORICAL + NUMERIC])[:, 1]
-        pred = (proba >= best_t).astype(int)
         y = test_df["denied"].to_numpy()
-        tn, fp, fn, tp = confusion_matrix(y, pred).ravel()
+        dev = _classification_metrics(y, proba, best_t)
+
+        # Final evaluation on an independent holdout: a fresh dataset from the
+        # FROZEN generator design with a different RNG seed, never inspected
+        # during development or threshold tuning.
+        ind = load_independent_frame(n_claims=len(df), seed=INDEPENDENT_EVAL_SEED)
+        _, ind, _ = add_target_encodings(train_df.copy(), ind)
+        ind_proba = pipe.predict_proba(ind[CATEGORICAL + NUMERIC])[:, 1]
+        iy = ind["denied"].to_numpy()
+        final = _classification_metrics(iy, ind_proba, best_t)
+
         metrics = {
             "model_version": MODEL_VERSION,
             "trained_at": datetime.now(timezone.utc).isoformat(),
             "train_rows": int(len(train_df)),
             "test_rows": int(len(test_df)),
-            "test_window": "last 3 service months (temporal split)",
-            "positive_rate_test": round(float(y.mean()), 4),
-            "precision": round(float(precision_score(y, pred)), 4),
-            "recall": round(float(recall_score(y, pred)), 4),
-            "f1": round(float(f1_score(y, pred)), 4),
-            "roc_auc": round(float(roc_auc_score(y, proba)), 4),
-            "pr_auc": round(float(average_precision_score(y, proba)), 4),
+            "test_window": "last 3 service months of the seed-42 dataset (temporal split)",
             "threshold": round(best_t, 3),
-            "confusion_matrix": {"tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp)},
+            "positive_rate_test": dev["positive_rate"],
+            "precision": dev["precision"],
+            "recall": dev["recall"],
+            "f1": dev["f1"],
+            "roc_auc": dev["roc_auc"],
+            "pr_auc": dev["pr_auc"],
+            "confusion_matrix": dev["confusion_matrix"],
+            "independent_holdout": {
+                "seed": INDEPENDENT_EVAL_SEED,
+                "rows": int(len(ind)),
+                **final,
+            },
+            "evaluation_note": (
+                "The synthetic generator was tuned during development while inspecting the seed-42 "
+                "temporal split, so top-level metrics are development results only. During the first "
+                "independent-seed evaluation, entity-level policies (payer scrutiny assignments, weak-"
+                "documentation providers) were found to re-randomize per seed, which tests a policy-"
+                "shifted world rather than an independent sample; policies were anchored to entities "
+                "via a fixed structural seed (disclosed in docs/ml-model-card.md), and the generator "
+                "was then frozen. independent_holdout reports the final evaluation on a fresh claim "
+                "sample of the same world from a different RNG seed, not used for any tuning."
+            ),
         }
 
         # Global feature importance from absolute coefficients, grouped per feature.

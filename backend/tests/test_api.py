@@ -1,0 +1,136 @@
+"""API integration tests against the seeded, trained test database."""
+
+
+def test_health(client):
+    assert client.get("/api/health").json() == {"status": "ok"}
+
+
+def test_auth_required(client):
+    assert client.get("/api/claims").status_code == 401
+    assert client.get("/api/dashboard/summary").status_code == 401
+
+
+def test_login_rejects_bad_password(client):
+    res = client.post("/api/auth/login", json={"username": "demo", "password": "nope"})
+    assert res.status_code == 401
+
+
+def test_me(client, auth_headers):
+    res = client.get("/api/auth/me", headers=auth_headers)
+    assert res.status_code == 200
+    assert res.json()["username"] == "demo"
+
+
+def test_dashboard_summary_math(client, auth_headers):
+    s = client.get("/api/dashboard/summary", headers=auth_headers).json()
+    assert s["claims"] == 4000
+    assert 0 < s["denial_rate"] < 1
+    assert s["denied"] + s["pending"] <= s["claims"]
+    assert s["total_paid"] > 0
+    assert s["avg_processing_days"] > 0
+
+
+def test_dashboard_summary_rejects_inverted_range(client, auth_headers):
+    res = client.get("/api/dashboard/summary?from=2026-01-01&to=2025-01-01", headers=auth_headers)
+    assert res.status_code == 400
+
+
+def test_claims_pagination_and_filter(client, auth_headers):
+    page1 = client.get("/api/claims?page=1&page_size=50", headers=auth_headers).json()
+    assert page1["total"] == 4000
+    assert len(page1["items"]) == 50
+    page2 = client.get("/api/claims?page=2&page_size=50", headers=auth_headers).json()
+    assert page1["items"][0]["claim_number"] != page2["items"][0]["claim_number"]
+
+    denied = client.get("/api/claims?status=denied", headers=auth_headers).json()
+    assert 0 < denied["total"] < 4000
+    assert all(i["status"] == "denied" for i in denied["items"])
+
+
+def test_claims_search(client, auth_headers):
+    any_claim = client.get("/api/claims?page_size=1", headers=auth_headers).json()["items"][0]
+    found = client.get(f"/api/claims?search={any_claim['claim_number']}", headers=auth_headers).json()
+    assert found["total"] == 1
+    assert found["items"][0]["claim_number"] == any_claim["claim_number"]
+
+
+def test_claims_min_risk_filter(client, auth_headers):
+    res = client.get("/api/claims?min_risk=0.9", headers=auth_headers).json()
+    assert all((i["risk_score"] or 0) >= 0.9 for i in res["items"])
+
+
+def test_claim_detail_and_404(client, auth_headers):
+    missing = client.get("/api/claims/CLM-999999-000000", headers=auth_headers)
+    assert missing.status_code == 404
+    denied = client.get("/api/claims?status=denied&page_size=1", headers=auth_headers).json()["items"][0]
+    detail = client.get(f"/api/claims/{denied['claim_number']}", headers=auth_headers).json()
+    assert detail["status"] == "denied"
+    assert detail["denial_code"]
+    assert detail["recommended_action"]
+    assert len(detail["events"]) >= 3
+    assert detail["risk_score"] is not None
+    assert isinstance(detail["top_factors"], list) and detail["top_factors"]
+
+
+def test_denials_summary_consistency(client, auth_headers):
+    d = client.get("/api/denials/summary", headers=auth_headers).json()
+    assert d["by_reason"] and d["by_payer"] and d["by_category"]
+    assert abs(sum(r["share"] for r in d["by_reason"]) - 1.0) < 0.02 or len(d["by_reason"]) == 12
+    for r in d["by_reason"]:
+        assert r["root_cause"] and r["recommended_action"]
+
+
+def test_predictions_summary_and_high_risk(client, auth_headers):
+    s = client.get("/api/predictions/summary", headers=auth_headers).json()
+    assert s["scored_claims"] == 4000
+    assert 0.5 <= s["metrics"]["roc_auc"] <= 1.0
+    assert "independent_holdout" in s["metrics"]
+    assert set(s["band_distribution"]) <= {"low", "medium", "high"}
+    hr = client.get("/api/predictions/high-risk?limit=5", headers=auth_headers).json()
+    assert len(hr["items"]) == 5
+    scores = [i["risk_score"] for i in hr["items"]]
+    assert scores == sorted(scores, reverse=True)
+
+
+def test_simulator_happy_path(client, auth_headers):
+    res = client.post("/api/simulator", json={"reductions": {"Eligibility": 0.5}}, headers=auth_headers)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["projected"]["denied"] < body["baseline"]["denied"]
+    assert body["projected"]["revenue_recovered"] > 0
+    assert body["assumptions"]["recovery_rate"] == 0.65
+
+
+def test_simulator_validation(client, auth_headers):
+    bad = client.post("/api/simulator", json={"reductions": {"Atlantis": 0.5}}, headers=auth_headers)
+    assert bad.status_code == 400
+    over = client.post("/api/simulator", json={"reductions": {"Eligibility": 1.5}}, headers=auth_headers)
+    assert over.status_code == 400
+
+
+def test_assistant_fallback_engine(client, auth_headers):
+    res = client.post("/api/assistant", json={"question": "Which payer denies the most claims?"}, headers=auth_headers)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["answer"]
+    assert body["table"]
+    gibberish = client.post("/api/assistant", json={"question": "zqxwv unrelated words"}, headers=auth_headers).json()
+    assert "denial rate" in gibberish["answer"].lower()
+
+
+def test_assistant_input_validation(client, auth_headers):
+    assert client.post("/api/assistant", json={"question": "hi"}, headers=auth_headers).status_code == 422
+
+
+def test_insights_shape(client, auth_headers):
+    body = client.get("/api/insights", headers=auth_headers).json()
+    assert body["product"]["total_users"] > 0
+    assert body["product"]["adoption"]
+    assert 0 < body["business"]["denial_rate"] < 1
+    assert "synthetic" in body["note"].lower()
+
+
+def test_meta_filters(client, auth_headers):
+    meta = client.get("/api/meta/filters", headers=auth_headers).json()
+    assert len(meta["payers"]) == 8
+    assert meta["date_range"]["min"] < meta["date_range"]["max"]

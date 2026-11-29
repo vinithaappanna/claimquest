@@ -40,6 +40,10 @@ def load_claims_frame(db: Session, decided_only: bool = True) -> pd.DataFrame:
         )
     ).all()
     df = pd.DataFrame([dict(r._mapping) for r in rows])
+    return derive_features(df)
+
+
+def derive_features(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return df
     df["days_to_receive"] = (pd.to_datetime(df["received_date"]) - pd.to_datetime(df["service_date"])).dt.days
@@ -49,6 +53,44 @@ def load_claims_frame(db: Session, decided_only: bool = True) -> pd.DataFrame:
     df["payer_category"] = df["payer_name"] + " | " + df["category"]
     df["denied"] = (df["status"] == "denied").astype(int)
     return df
+
+
+def load_independent_frame(n_claims: int, seed: int) -> pd.DataFrame:
+    """Generate a fully independent dataset (different RNG stream, same frozen
+    generator design) for honest final evaluation after development."""
+    from data.generate import generate_claims
+
+    data = generate_claims(n_claims, seed=seed)
+    providers = {p["npi"]: p for p in data["providers"]}
+    procs = {p["code"]: p for p in data["procedures"]}
+    members = {m["member_ref"]: m for m in data["members"]}
+    rows = []
+    for c in data["claims"]:
+        if c["status"] == "pending":
+            continue
+        proc = procs[c["procedure_code"]]
+        mem = members[c["member_ref"]]
+        rows.append(
+            {
+                "id": -1,
+                "claim_number": c["claim_number"],
+                "status": c["status"],
+                "charge_amount": float(c["charge_amount"]),
+                "units": c["units"],
+                "submission_channel": c["submission_channel"],
+                "prior_auth_obtained": c["prior_auth_obtained"],
+                "service_date": c["service_date"],
+                "received_date": c["received_date"],
+                "payer_name": c["payer_name"],
+                "provider_name": providers[c["provider_npi"]]["name"],
+                "procedure_code": proc["code"],
+                "category": proc["category"],
+                "plan_type": mem["plan_type"],
+                "age_band": mem["age_band"],
+                "member_ref": mem["member_ref"],
+            }
+        )
+    return derive_features(pd.DataFrame(rows))
 
 
 def add_target_encodings(train: pd.DataFrame, other: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict]:

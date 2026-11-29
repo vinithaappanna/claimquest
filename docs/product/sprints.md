@@ -1,0 +1,40 @@
+# Sprint Plans and Release Notes
+
+Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
+
+## Sprint 1 (2026-11-02 → 2026-11-15) — Data platform
+**Goal: a trustworthy synthetic dataset nobody can mistake for real data.**
+- Generator with payer/provider/procedure/denial dimensions (13 pts) — Done
+- 17 quality gates + data dictionary (5 pts) — Done
+- **Carried**: none.
+
+## Sprint 2 (2026-11-16 → 2026-11-29) — Core product
+**Goal: visibility and exploration end to end.**
+- FastAPI + auth + dashboard + explorer + detail (13 pts) — Done
+- Denial analytics + simulator (5 pts) — Done
+
+## Sprint 3 (2026-11-30 → 2026-12-13) — Intelligence
+**Goal: predictions, assistant, insights, honest evaluation.**
+- ML pipeline + per-claim explanations + Risk page (8 pts) — Done
+- Assistant with deterministic engine + LLM fallback (5 pts) — Done
+- Product insights + synthetic telemetry (3 pts) — Done
+- Independent-seed evaluation + model card (2 pts) — Done
+
+## Sprint 4 (2026-12-14 → 2026-12-27) — Workflow depth (planned)
+- Named worklists (5 pts), CSV export (2 pts), payer scorecard (5 pts)
+- Assistant session context (3 pts), polish + empty states audit (3 pts)
+
+---
+
+## Release notes
+
+### v1.0.0 — 2026-11-29 (initial public release)
+- Full stack: FastAPI + PostgreSQL + React/TypeScript + Plotly.
+- 52,000 synthetic claims with documented generation pipeline and 17 quality gates.
+- Executive dashboard, claims explorer, denial analytics, risk predictions,
+  what-if simulator, AI assistant (deterministic + optional LLM), product insights.
+- Denial-risk model denial-lr-v1: ROC-AUC 0.63 on an independent-seed holdout,
+  with full development-tuning disclosure (docs/ml-model-card.md).
+- 28 automated tests; GitHub Actions CI; one-command Docker Compose setup.
+- Known limitations: demo auth only; plotly bundle makes first JS load heavy;
+  denial rate of the synthetic dataset (16-18%) is at the high end by design.

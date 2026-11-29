@@ -1,0 +1,33 @@
+# Product Roadmap
+
+## 2026 Q4 (done) — Foundation
+- Synthetic data platform: generator, quality gates, data dictionary. **Done.**
+- Executive dashboard, claims explorer, denial analytics. **Done.**
+- Denial-risk model v1 with honest evaluation. **Done.**
+- Docker Compose setup, CI, 28 tests. **Done.**
+
+## 2027 Q1 — Workflow depth
+- Named worklists saved from explorer filters (backlog #1).
+- CSV export (#2) and payer scorecard drill-down (#3).
+- Assistant: follow-up context within a session; chart export.
+- Model: per-payer calibration table in the model card.
+- Milestone: an analyst can run a full week of denial work inside ClaimQuest.
+
+## 2027 Q2 — Decision support
+- Appeal-letter draft assistant with human review step (#4).
+- Risk-threshold tuner with expected-precision/recall preview (#5).
+- Experimentation: A/B framework for assistant answer formats (experiments.md).
+- Milestone: simulator → approved intervention → tracked outcome loop.
+
+## 2027 Q3 — Production readiness
+- SSO (OIDC) and role-based access (#6); audit logging.
+- Real ingestion path design (837P/835) behind a partner pilot (#8, gated).
+- Performance budget: p95 API < 300ms at 1M claims.
+- Milestone: security review passed; pilot-ready.
+
+## 2027 Q4 — Scale
+- Multi-tenant architecture, per-customer knowledge base tuning.
+- Scheduled digests and alerting (#7).
+- Milestone: 3 pilot accounts live.
+
+Every quarterly milestone maps to measurable KPIs in kpi-framework.md.

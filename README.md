@@ -1,0 +1,119 @@
+# ClaimQuest
+
+**Healthcare claims intelligence for revenue-cycle teams** — a full-stack SaaS
+demo combining product management discipline, data engineering, analytics,
+explainable ML and an AI assistant.
+
+> **All data is synthetic.** No real patient, member, provider or payer data is
+> used anywhere; members carry demographic bands only, so PHI cannot exist by
+> construction. Every estimate in the product is labeled with its assumptions.
+
+![Executive dashboard](screenshots/01-dashboard.png)
+
+## What it does
+
+| Capability | Summary |
+|---|---|
+| Executive dashboard | Claims volume, denial rate, reimbursement, processing time, monthly trends, prior-period deltas |
+| Claims explorer | Search, composable filters (status, payer, category, min risk), pagination, claim detail with adjudication timeline |
+| Denial analytics | Top reasons with root cause and recommended action, payer patterns, procedure categories, recoverable revenue by root cause |
+| Risk predictions | Logistic-regression denial-risk model with per-claim explanations, honest dual evaluation (dev split + independent holdout) |
+| What-if simulator | Per-category intervention sliders -> avoided denials, recovered revenue, rate and processing-time movement |
+| AI assistant | Natural-language answers from live data; deterministic analytics engine by default, optional LLM (OpenAI-compatible) with automatic fallback |
+| Product insights | WAU, feature adoption, funnel, assistant growth, business-outcome KPIs (synthetic telemetry, labeled) |
+
+More screenshots: [login](screenshots/00-login.png) ·
+[explorer](screenshots/02-claims-explorer.png) ·
+[denials](screenshots/03-denial-analytics.png) ·
+[risk](screenshots/04-risk-predictions.png) ·
+[simulator](screenshots/05-simulator.png) ·
+[assistant](screenshots/06-assistant.png) ·
+[insights](screenshots/07-insights.png) ·
+[claim detail](screenshots/08-claim-detail.png)
+
+## Quick start (Docker, one command)
+
+```bash
+docker compose up --build
+# open http://localhost:8080
+```
+
+First start migrates, seeds 52,000 synthetic claims (about a minute), trains
+the model and scores every claim. Set `SEED_ON_START=false` to skip seeding.
+
+**Demo credentials:** `demo` / `claimquest-demo` (sample credentials for local
+demo; override via `CLAIMQUEST_DEMO_USERNAME` / `CLAIMQUEST_DEMO_PASSWORD`).
+
+## Quick start (local dev)
+
+Prereqs: Python 3.10+, Node 22+, PostgreSQL 14+.
+
+```bash
+cp .env.example .env   # point DATABASE_URL at your Postgres
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python -m scripts.init_db          # migrations
+python -m scripts.seed             # 52k synthetic claims + quality gates
+python -m ml.train                 # train, evaluate (incl. independent holdout), score
+uvicorn app.main:app --reload      # API on :8000
+
+cd ../frontend
+npm install
+npm run dev                        # UI on :5173 (proxies /api to :8000)
+```
+
+## Tests and quality gates
+
+```bash
+cd backend && python -m pytest -q   # 28 tests: generator, quality gates, API, ML
+```
+
+The 17 data-quality gates (volume, referential integrity, status/reason
+consistency, date ordering, uniqueness, plausible aggregates) run after every
+seed, are enforced in CI, and include a negative test proving a corrupted row
+fails the right gate. GitHub Actions runs backend tests against a real
+PostgreSQL service, type-checks and builds the frontend, and validates the
+Compose config on every push.
+
+## Architecture
+
+FastAPI + SQLAlchemy + PostgreSQL backend; React + TypeScript + Vite + Plotly
+frontend; scikit-learn model; Docker Compose (db / api / web). Diagrams and
+component rationale: [docs/architecture.md](docs/architecture.md).
+
+```
+frontend/   React + TS SPA (7 pages, custom design system)
+backend/
+  app/      FastAPI: routers, analytics SQL, auth, assistant, simulator
+  data/     synthetic generator, dimensions, 17 quality gates, dictionary
+  ml/       feature pipeline, training + independent evaluation, explanations
+  tests/    28 unit + integration tests (seeded Postgres test DB)
+docs/
+  product/  vision, PRD, personas/journeys, epics/stories, RICE backlog,
+            roadmap, sprints/release notes, KPI framework, experiments,
+            trade-offs, assumptions
+  architecture.md, eda.md, ml-model-card.md
+```
+
+## Model honesty (read before quoting metrics)
+
+The generator was tuned during development while inspecting the seed-42
+temporal split, so dev metrics (ROC-AUC 0.675) are development results. The
+generator was then frozen and final metrics come from an **independent holdout**
+— a fresh 50,911-claim sample from a different RNG seed: **ROC-AUC 0.628,
+PR-AUC 0.254, F1 0.301 at threshold 0.25**. Full disclosure:
+[docs/ml-model-card.md](docs/ml-model-card.md). These numbers describe a
+synthetic world with hand-designed drivers; they say nothing about real claims.
+
+## Configuration
+
+All configuration is via environment variables; see [.env.example](.env.example).
+No secrets are committed. The assistant uses the built-in deterministic engine
+unless `LLM_API_KEY` is set (any OpenAI-compatible endpoint), and falls back to
+it automatically if the LLM call fails.
+
+## License
+
+MIT (see LICENSE). Synthetic data only; do not feed real PHI into this stack
+without a full compliance review.

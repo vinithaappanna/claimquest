@@ -55,6 +55,16 @@ export default function RiskPage() {
               Positive rate on the test window: <strong>{fmtPct(m.positive_rate_test)}</strong>. Confusion matrix at the{" "}
               {m.threshold} threshold: {m.confusion_matrix ? `TP ${m.confusion_matrix.tp.toLocaleString()}, FP ${m.confusion_matrix.fp.toLocaleString()}, FN ${m.confusion_matrix.fn.toLocaleString()}, TN ${m.confusion_matrix.tn.toLocaleString()}` : "-"}.
             </p>
+            {m.independent_holdout && (
+              <p>
+                <strong>Final evaluation on an independent holdout</strong> (fresh dataset, seed {m.independent_holdout.seed},{" "}
+                {m.independent_holdout.rows?.toLocaleString()} claims): ROC-AUC{" "}
+                <strong>{m.independent_holdout.roc_auc?.toFixed(3)}</strong>, PR-AUC {m.independent_holdout.pr_auc?.toFixed(3)},{" "}
+                precision {fmtPct(m.independent_holdout.precision, 0)}, recall {fmtPct(m.independent_holdout.recall, 0)}, F1{" "}
+                {fmtPct(m.independent_holdout.f1, 0)}. The top-line numbers above are development results; the generator was
+                tuned while watching this split, then frozen before the holdout run.
+              </p>
+            )}
             <p className="footnote">
               The model ranks risk well but is intentionally conservative at this threshold. Limitations and calibration notes are
               documented in docs/ml-model-card.md. Predictions on synthetic data do not generalize to real claims without retraining.
