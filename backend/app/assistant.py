@@ -101,15 +101,16 @@ def _answer_revenue_at_stake(db: Session) -> dict:
     biggest = roots[0]
     return {
         "answer": (
-            f"Denied claims represent {_fmt_money(total)} in charges. Applying the documented "
-            f"65% recovery assumption, roughly {_fmt_money(recoverable)} is realistically recoverable. "
-            f"The largest root-cause category is {biggest['category'].lower()} with "
-            f"{biggest['denied']:,} denials and {_fmt_money(biggest['est_recoverable'])} recoverable."
+            f"Denied claims represent {_fmt_money(total)} in billed charges (billed charges are not collectible "
+            f"revenue). On the historical paid-amount basis with the documented 65% recovery assumption, the modeled "
+            f"collectible amount is roughly {_fmt_money(recoverable)} - a hypothetical scenario estimate, not realized "
+            f"revenue. The largest recorded reason category is {biggest['category'].lower()} with "
+            f"{biggest['denied']:,} denials and {_fmt_money(biggest['est_recoverable'])} modeled collectible."
         ),
         "table": [{"category": r["category"], "denied": r["denied"],
-                   "charges_at_stake": _fmt_money(r["charges_at_stake"]),
-                   "est_recoverable": _fmt_money(r["est_recoverable"])} for r in roots],
-        "chart": {"type": "bar", "title": "Recoverable revenue by root cause",
+                   "billed_charges": _fmt_money(r["charges_at_stake"]),
+                   "modeled_collectible": _fmt_money(r["est_recoverable"])} for r in roots],
+        "chart": {"type": "bar", "title": "Modeled collectible by denial category (hypothetical)",
                   "x": [r["category"] for r in roots], "y": [r["est_recoverable"] for r in roots]},
     }
 

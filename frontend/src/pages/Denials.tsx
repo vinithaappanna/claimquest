@@ -82,7 +82,7 @@ export default function DenialsPage() {
           />
         </Card>
 
-        <Card title="Recoverable revenue by denial category" subtitle={`Assumes 65% recovery on avoided denials (documented assumption)`}>
+        <Card title="Modeled collectible by denial category" subtitle="Hypothetical: historical paid-amount basis x 65% recovery (documented assumption), not realized revenue">
           <Plot
             height={320}
             data={[
@@ -101,6 +101,11 @@ export default function DenialsPage() {
       </div>
 
       <Card title="Top denial reasons" subtitle="Recorded reason labels (not proven root causes) and the action ClaimQuest recommends">
+        <p className="footnote" style={{ marginTop: 0 }}>
+          Recommended actions are workflow and documentation steps for staff. ClaimQuest never restricts care and
+          never makes or automates coverage decisions; medical-necessity categories mean documenting criteria and
+          checking payer policy, and every coverage decision stays with humans.
+        </p>
         <div style={{ overflowX: "auto" }}>
           <table className="data">
             <thead>

@@ -31,6 +31,9 @@ Confidence reflects evidence quality. Effort in person-weeks.
 
 Items 1-3 fill the next two improvement cycles (see roadmap.md).
 
+## Open verification debt
+- **Docker Compose end-to-end boot**: `docker compose up` is config-validated in CI but has never been executed in the build sandbox (no Docker available). Next improvement round: investigate a safe execution route that needs no privileged infrastructure or paid services, then verify the one-command start against a fresh checkout.
+
 ## Explicitly not doing (with reasons)
 - **Automated resubmission**: liability and payer-integration complexity; wrong for a demo.
 - **Patient-facing portal**: different product, different compliance surface.

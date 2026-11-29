@@ -175,20 +175,41 @@ def denials_by_category(db: Session) -> list[dict]:
 
 
 def root_causes(db: Session) -> list[dict]:
+    # Amount basis: historical paid amounts, never billed charges. The paid
+    # ratio comes from paid claims in the same procedure category; denied
+    # billed charges are scaled by it before the 65% recovery assumption.
+    overall = db.execute(
+        text(
+            "SELECT (sum(paid_amount) / NULLIF(sum(charge_amount), 0))::float "
+            "FROM claims WHERE status = 'paid'"
+        )
+    ).scalar() or 0.6
     rows = db.execute(
         text(
             """
+            WITH paid_ratio AS (
+                SELECT pc.category AS proc_cat,
+                       (sum(c.paid_amount) / NULLIF(sum(c.charge_amount), 0))::float AS ratio
+                FROM claims c JOIN procedures pc ON pc.id = c.procedure_id
+                WHERE c.status = 'paid'
+                GROUP BY pc.category
+            )
             SELECT dr.category, count(*) AS denied,
                    COALESCE(sum(c.charge_amount), 0) AS charges_at_stake,
-                   COALESCE(sum(c.charge_amount) * 0.65, 0) AS est_recoverable
-            FROM claims c JOIN denial_reasons dr ON dr.id = c.denial_reason_id
+                   COALESCE(sum(c.charge_amount * COALESCE(pr.ratio, :overall)), 0) * 0.65 AS est_recoverable
+            FROM claims c
+            JOIN denial_reasons dr ON dr.id = c.denial_reason_id
+            JOIN procedures pc ON pc.id = c.procedure_id
+            LEFT JOIN paid_ratio pr ON pr.proc_cat = pc.category
             GROUP BY dr.category ORDER BY denied DESC
             """
-        )
+        ),
+        {"overall": float(overall)},
     ).all()
     return [
         {"category": r.category, "denied": r.denied,
          "charges_at_stake": float(r.charges_at_stake),
+         # Hypothetical modeled collectible amount, paid-amount basis x 65%.
          "est_recoverable": round(float(r.est_recoverable), 2)}
         for r in rows
     ]

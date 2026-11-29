@@ -95,7 +95,10 @@ def run_simulation(db: Session, payload: dict) -> dict:
             "amount_basis": "historical paid amounts per category (never billed charges)",
             "note": "Hypothetical scenario estimates, not realized revenue. Amounts scale the current 24-month "
                     "synthetic baseline linearly from historical paid amounts at the documented recovery assumption; "
-                    "real results depend on contracts, timely filing and appeal outcomes.",
+                    "real results depend on contracts, timely filing and appeal outcomes. Reductions in "
+                    "medical-necessity denials mean better documentation and prior-authorization workflow: no "
+                    "scenario restricts care, and no claim is auto-denied or auto-approved; every coverage decision "
+                    "stays with humans.",
         },
         "baseline": {
             "denied": kpi["denied"],
