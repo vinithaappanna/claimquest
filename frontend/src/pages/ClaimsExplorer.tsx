@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api } from "../api";
+import { api, exportClaimsCsv } from "../api";
 import { Badge, Card, EmptyState, ErrorState, Loading, fmtMoney, riskTone, statusTone } from "../components/ui";
 
 export default function ClaimsExplorerPage() {
@@ -16,6 +16,7 @@ export default function ClaimsExplorerPage() {
   const [category, setCategory] = useState(searchParams.get("category") || "");
   const [minRisk, setMinRisk] = useState(searchParams.get("min_risk") || "");
   const [page, setPage] = useState(Number(searchParams.get("page") || 1));
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     api.filters().then(setMeta).catch(() => {});
@@ -117,6 +118,23 @@ export default function ClaimsExplorerPage() {
             }}
           >
             Reset
+          </button>
+          <button
+            className="btn btn-secondary"
+            disabled={exporting}
+            title="Download the current filter set as CSV (up to 10,000 rows)"
+            onClick={async () => {
+              setExporting(true);
+              try {
+                await exportClaimsCsv({ search, status, payer_id: payerId, category, min_risk: minRisk });
+              } catch (e: any) {
+                setError(e.message);
+              } finally {
+                setExporting(false);
+              }
+            }}
+          >
+            {exporting ? "Exporting..." : "Export CSV"}
           </button>
         </div>
 

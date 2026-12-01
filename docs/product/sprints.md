@@ -21,12 +21,21 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 - Independent-seed evaluation + model card (2 pts) — Done
 
 ## Sprint 4 (2026-12-14 → 2026-12-27) — Workflow depth (planned)
-- Named worklists (5 pts), CSV export (2 pts), payer scorecard (5 pts)
+- Named worklists (5 pts), payer scorecard (5 pts)
+- ~~CSV export (2 pts)~~ shipped early in v1.1.0 (2026-12-01 improvement round)
 - Assistant session context (3 pts), polish + empty states audit (3 pts)
 
 ---
 
 ## Release notes
+
+### v1.1.0 - 2026-12-01 (first every-2-days improvement round)
+- CSV export from the Claims Explorer: the current filter set downloads as CSV
+  (up to 10,000 rows, capped with export metadata headers), authenticated like
+  every other route; 3 new tests (31 total).
+- Verification-debt investigation: no unprivileged container runtime (docker,
+  podman, nerdctl, buildah) exists in the build sandbox and installing one
+  needs root; `docker compose up` end-to-end stays open (see backlog-rice.md).
 
 ### v1.0.0 — 2026-11-29 (initial public release)
 - Full stack: FastAPI + PostgreSQL + React/TypeScript + Plotly.

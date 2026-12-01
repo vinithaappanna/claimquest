@@ -2,11 +2,14 @@
 bearer token from the demo login."""
 from __future__ import annotations
 
+import csv
+import io
 import json
 from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -149,6 +152,96 @@ def list_claims(
         "page_size": page_size,
         "items": [dict(r._mapping) for r in rows],
     }
+
+
+@router.get("/claims/export")
+def export_claims(
+    search: str | None = Query(None, max_length=80),
+    status: Literal["paid", "denied", "pending"] | None = None,
+    payer_id: int | None = None,
+    category: str | None = Query(None, max_length=60),
+    from_d: date | None = Query(None, alias="from"),
+    to_d: date | None = Query(None, alias="to"),
+    min_risk: float | None = Query(None, ge=0, le=1),
+    db: Session = Depends(get_db),
+    _: str = Depends(auth.require_user),
+):
+    """CSV export of the current explorer filter set. Capped at 10,000 rows
+    (documented in the UI); the cap keeps exports fast and files manageable."""
+    clauses, params = [], {}
+    if search:
+        clauses.append("(c.claim_number ILIKE :q OR pc.code ILIKE :q OR pc.description ILIKE :q OR m.member_ref ILIKE :q)")
+        params["q"] = f"%{search}%"
+    if status:
+        clauses.append("c.status = :status")
+        params["status"] = status
+    if payer_id:
+        clauses.append("c.payer_id = :payer_id")
+        params["payer_id"] = payer_id
+    if category:
+        clauses.append("pc.category = :category")
+        params["category"] = category
+    if from_d:
+        clauses.append("c.service_date >= :from_d")
+        params["from_d"] = from_d
+    if to_d:
+        clauses.append("c.service_date <= :to_d")
+        params["to_d"] = to_d
+    if min_risk is not None:
+        clauses.append("pr.risk_score >= :min_risk")
+        params["min_risk"] = min_risk
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    rows = db.execute(
+        text(
+            f"""
+            SELECT c.claim_number, c.service_date, c.received_date, c.processed_date, c.status,
+                   c.charge_amount::float AS charge, c.paid_amount::float AS paid,
+                   p.name AS payer, pv.name AS provider,
+                   pc.code AS procedure_code, pc.description AS procedure, pc.category,
+                   m.member_ref, pr.risk_score, pr.risk_band
+            FROM claims c
+            JOIN payers p ON p.id = c.payer_id
+            JOIN providers pv ON pv.id = c.provider_id
+            JOIN procedures pc ON pc.id = c.procedure_id
+            JOIN members m ON m.id = c.member_id
+            LEFT JOIN predictions pr ON pr.claim_id = c.id
+            {where}
+            ORDER BY c.service_date DESC, c.claim_number
+            LIMIT 10000
+            """
+        ),
+        params,
+    ).all()
+
+    def generate():
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow([
+            "claim_number", "service_date", "received_date", "processed_date", "status",
+            "charge_amount", "paid_amount", "payer", "provider", "procedure_code",
+            "procedure", "category", "member_ref", "risk_score", "risk_band",
+        ])
+        yield buf.getvalue()
+        for r in rows:
+            buf.seek(0); buf.truncate(0)
+            writer.writerow([
+                r.claim_number, r.service_date, r.received_date, r.processed_date, r.status,
+                f"{r.charge:.2f}", f"{(r.paid or 0):.2f}", r.payer, r.provider,
+                r.procedure_code, r.procedure, r.category, r.member_ref,
+                "" if r.risk_score is None else f"{r.risk_score:.3f}", r.risk_band or "",
+            ])
+            yield buf.getvalue()
+
+    filename = f"claimquest-claims-{date.today().isoformat()}.csv"
+    return StreamingResponse(
+        generate(),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Export-Row-Count": str(len(rows)),
+            "X-Export-Capped": "true" if len(rows) >= 10000 else "false",
+        },
+    )
 
 
 @router.get("/claims/{claim_number}")

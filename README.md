@@ -15,7 +15,7 @@ explainable ML and an AI assistant.
 | Capability | Summary |
 |---|---|
 | Executive dashboard | Claims volume, denial rate, reimbursement, processing time, monthly trends, prior-period deltas |
-| Claims explorer | Search, composable filters (status, payer, category, min risk), pagination, claim detail with adjudication timeline |
+| Claims explorer | Search, composable filters (status, payer, category, min risk), pagination, CSV export of the filter set, claim detail with adjudication timeline |
 | Denial analytics | Top recorded reasons with recommended actions, payer patterns, procedure categories, recoverable revenue by category |
 | Risk predictions | Logistic-regression denial-risk model with per-claim explanations, honest dual evaluation (dev split + independent holdout) |
 | What-if simulator | Per-category intervention sliders -> avoided denials, recovered revenue, rate and processing-time movement |
@@ -48,7 +48,7 @@ demo; override via `CLAIMQUEST_DEMO_USERNAME` / `CLAIMQUEST_DEMO_PASSWORD`).
 
 - **Verified end-to-end:** the clean native setup below - fresh Python venv, fresh
   PostgreSQL database, documented commands only (init_db, seed with 17 quality
-  gates, train, 28 pytest tests passing), fresh `npm ci` + production build, and
+  gates, train, 31 pytest tests passing), fresh `npm ci` + production build, and
   live smoke tests of every endpoint (auth 401/200, filters, simulator
   validation, assistant fallback).
 - **Config-validated, not yet booted here:** `docker compose up`. The build
@@ -82,7 +82,7 @@ npm run dev                        # UI on :5173 (proxies /api to :8000)
 ## Tests and quality gates
 
 ```bash
-cd backend && python -m pytest -q   # 28 tests: generator, quality gates, API, ML
+cd backend && python -m pytest -q   # 31 tests: generator, quality gates, API, ML
 ```
 
 The 17 data-quality gates (volume, referential integrity, status/reason

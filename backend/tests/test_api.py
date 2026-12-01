@@ -1,4 +1,33 @@
 """API integration tests against the seeded, trained test database."""
+import csv
+import io
+
+
+def test_claims_export_csv(client, auth_headers):
+    res = client.get("/api/claims/export", headers=auth_headers)
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("text/csv")
+    assert "attachment" in res.headers["content-disposition"]
+    rows = list(csv.DictReader(io.StringIO(res.text)))
+    assert rows
+    assert set(rows[0]) >= {"claim_number", "service_date", "status", "charge_amount", "payer", "risk_band"}
+    assert res.headers["x-export-row-count"] == str(len(rows))
+
+
+def test_claims_export_respects_filters(client, auth_headers):
+    res = client.get("/api/claims/export?status=denied", headers=auth_headers)
+    rows = list(csv.DictReader(io.StringIO(res.text)))
+    assert rows and all(r["status"] == "denied" for r in rows)
+    res2 = client.get("/api/claims/export?min_risk=0.35", headers=auth_headers)
+    rows2 = list(csv.DictReader(io.StringIO(res2.text)))
+    assert rows2 and all(float(r["risk_score"]) >= 0.35 for r in rows2)
+
+
+def test_claims_export_requires_auth(client, auth_headers):
+    assert client.get("/api/claims/export").status_code == 401
+    # The literal path must not be swallowed by /claims/{claim_number}.
+    res = client.get("/api/claims/export", headers=auth_headers)
+    assert res.status_code == 200
 
 
 def test_health(client):
