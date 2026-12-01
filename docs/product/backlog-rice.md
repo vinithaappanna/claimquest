@@ -36,8 +36,13 @@ Confidence reflects evidence quality. Effort in person-weeks.
 
 Items 1-3 fill the next two improvement cycles (see roadmap.md).
 
-## Open verification debt
-- **Docker Compose end-to-end boot**: `docker compose up` is config-validated in CI but has never been executed end-to-end. Investigated 2026-12-01: the build sandbox has no unprivileged container runtime (docker, podman, nerdctl, buildah all absent) and installing one requires root, which the sandbox does not allow; paid hosted runners are out of scope. What closes this: any contributor machine or free CI runner with Docker runs `docker compose up --build` from a fresh checkout and reports the result; the workflow job could be extended with a compose-up smoke step at zero cost. Until then the honest status stays: native path verified end-to-end, Compose config-validated only.
+## Verification debt (closed)
+- ~~Docker Compose end-to-end boot~~ **Closed 2026-12-01**: the `compose-smoke`
+  CI job boots `docker compose up --build` on a fresh checkout every push
+  (GitHub-hosted runners include Docker; free for this public repo), waits for
+  API readiness, runs an authenticated workflow (login, claims, dashboard,
+  CSV export), checks the web UI and tears down. First green run:
+  actions/runs/46689967445.
 
 ## Explicitly not doing (with reasons)
 - **Automated resubmission**: liability and payer-integration complexity; wrong for a demo.

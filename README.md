@@ -51,11 +51,11 @@ demo; override via `CLAIMQUEST_DEMO_USERNAME` / `CLAIMQUEST_DEMO_PASSWORD`).
   gates, train, 31 pytest tests passing), fresh `npm ci` + production build, and
   live smoke tests of every endpoint (auth 401/200, filters, simulator
   validation, assistant fallback).
-- **Config-validated, not yet booted here:** `docker compose up`. The build
-  sandbox has no Docker, so Compose is verified by CI's config check and by CI
-  booting the backend test suite against a real PostgreSQL service - same
-  runtime wiring, minus the web container. End-to-end Compose boot is tracked
-  as an open backlog item.
+- **Verified end-to-end in CI:** `docker compose up --build`. The
+  `compose-smoke` GitHub Actions job boots the full stack on a fresh checkout
+  (db + api + web), waits for API readiness, runs an authenticated workflow
+  (login, claims, dashboard, CSV export), checks the web UI, and tears down -
+  on every push. (First verified 2026-12-01.)
 - **Unverified:** the optional LLM assistant path (`LLM_API_KEY` unset here).
   Every screenshot and test exercises the deterministic fallback engine, which
   is the default and requires no key.

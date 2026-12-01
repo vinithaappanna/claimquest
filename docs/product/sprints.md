@@ -33,9 +33,10 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 - CSV export from the Claims Explorer: the current filter set downloads as CSV
   (up to 10,000 rows, capped with export metadata headers), authenticated like
   every other route; 3 new tests (31 total).
-- Verification-debt investigation: no unprivileged container runtime (docker,
-  podman, nerdctl, buildah) exists in the build sandbox and installing one
-  needs root; `docker compose up` end-to-end stays open (see backlog-rice.md).
+- Verification-debt investigation: no unprivileged container runtime exists in
+  the build sandbox, so Compose boot moved to CI - the `compose-smoke` job
+  boots the full stack on a fresh checkout, runs an authenticated workflow and
+  tears down, on every push (closed the same day).
 
 ### v1.0.0 — 2026-11-29 (initial public release)
 - Full stack: FastAPI + PostgreSQL + React/TypeScript + Plotly.
