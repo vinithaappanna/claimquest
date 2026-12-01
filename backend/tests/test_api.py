@@ -23,6 +23,19 @@ def test_claims_export_respects_filters(client, auth_headers):
     assert rows2 and all(float(r["risk_score"]) >= 0.35 for r in rows2)
 
 
+def test_claims_export_cap_headers(client, auth_headers, monkeypatch):
+    # The cap notification path: when results hit EXPORT_ROW_CAP, the response
+    # advertises the truncation that the UI surfaces as a visible notice.
+    from app import api as api_module
+
+    monkeypatch.setattr(api_module, "EXPORT_ROW_CAP", 5)
+    res = client.get("/api/claims/export", headers=auth_headers)
+    assert res.headers["x-export-capped"] == "true"
+    assert res.headers["x-export-row-count"] == "5"
+    rows = list(csv.DictReader(io.StringIO(res.text)))
+    assert len(rows) == 5
+
+
 def test_claims_export_requires_auth(client, auth_headers):
     assert client.get("/api/claims/export").status_code == 401
     # The literal path must not be swallowed by /claims/{claim_number}.

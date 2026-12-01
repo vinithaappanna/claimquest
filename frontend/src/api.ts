@@ -36,7 +36,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export async function exportClaimsCsv(params: Record<string, string | number | undefined>): Promise<void> {
+export async function exportClaimsCsv(
+  params: Record<string, string | number | undefined>
+): Promise<{ rowCount: number | null; capped: boolean }> {
   const qs = new URLSearchParams();
   Object.entries(params).forEach(([k, v]) => {
     if (v !== undefined && v !== "") qs.set(k, String(v));
@@ -48,9 +50,11 @@ export async function exportClaimsCsv(params: Record<string, string | number | u
   if (res.status === 401) {
     setToken(null);
     window.location.href = "/login";
-    return;
+    return { rowCount: null, capped: false };
   }
   if (!res.ok) throw new ApiError(res.status, `Export failed (${res.status})`);
+  const rowCount = Number(res.headers.get("X-Export-Row-Count")) || null;
+  const capped = res.headers.get("X-Export-Capped") === "true";
   const blob = await res.blob();
   const disposition = res.headers.get("Content-Disposition") || "";
   const match = disposition.match(/filename="?([^";]+)/);
@@ -62,6 +66,7 @@ export async function exportClaimsCsv(params: Record<string, string | number | u
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+  return { rowCount, capped };
 }
 
 export const api = {

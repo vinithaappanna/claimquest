@@ -62,3 +62,37 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate docker compose configuration
         run: docker compose config --quiet
+
+  compose-smoke:
+    # End-to-end verification of the one-command setup: full Compose boot on a
+    # fresh checkout, readiness, an authenticated workflow, then teardown.
+    # GitHub-hosted runners include Docker; Actions minutes are free for this
+    # public repository, so this job incurs no charges.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the full stack (small seed for speed)
+        run: SEED_CLAIMS=2000 docker compose up -d --build
+      - name: Wait for API readiness
+        run: |
+          for i in $(seq 1 120); do
+            if curl -sf http://localhost:8000/api/health > /dev/null; then echo "api ready"; exit 0; fi
+            sleep 2
+          done
+          echo "API did not become ready"
+          docker compose logs api | tail -60
+          exit 1
+      - name: Authenticated workflow smoke check
+        run: |
+          TOKEN=$(curl -sf -X POST http://localhost:8000/api/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"username":"demo","password":"claimquest-demo"}' \
+            | python3 -c "import json,sys; print(json.load(sys.stdin)['token'])")
+          curl -sf "http://localhost:8000/api/claims?page_size=1" -H "Authorization: Bearer $TOKEN" | grep -q claim_number
+          curl -sf http://localhost:8000/api/dashboard/summary -H "Authorization: Bearer $TOKEN" > /dev/null
+          curl -sf http://localhost:8000/api/claims/export -H "Authorization: Bearer $TOKEN" | head -1 | grep -q claim_number
+          curl -sf http://localhost:8080/ | grep -qi "ClaimQuest"
+          echo "authenticated workflow + web UI OK"
+      - name: Tear down
+        if: always()
+        run: docker compose down -v

@@ -17,6 +17,7 @@ export default function ClaimsExplorerPage() {
   const [minRisk, setMinRisk] = useState(searchParams.get("min_risk") || "");
   const [page, setPage] = useState(Number(searchParams.get("page") || 1));
   const [exporting, setExporting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     api.filters().then(setMeta).catch(() => {});
@@ -125,8 +126,14 @@ export default function ClaimsExplorerPage() {
             title="Download the current filter set as CSV (up to 10,000 rows)"
             onClick={async () => {
               setExporting(true);
+              setNotice(null);
               try {
-                await exportClaimsCsv({ search, status, payer_id: payerId, category, min_risk: minRisk });
+                const { rowCount, capped } = await exportClaimsCsv({ search, status, payer_id: payerId, category, min_risk: minRisk });
+                if (capped)
+                  setNotice(
+                    `Export truncated at the 10,000-row cap - the CSV holds the ${(rowCount ?? 10000).toLocaleString()} most recent matching claims. Refine the filters to export the rest.`
+                  );
+                else if (rowCount !== null) setNotice(`Exported ${rowCount.toLocaleString()} claims to CSV.`);
               } catch (e: any) {
                 setError(e.message);
               } finally {
@@ -137,6 +144,15 @@ export default function ClaimsExplorerPage() {
             {exporting ? "Exporting..." : "Export CSV"}
           </button>
         </div>
+
+        {notice && (
+          <div className="notice" role="status" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+            <span>{notice}</span>
+            <button className="btn btn-secondary" style={{ padding: "2px 10px" }} onClick={() => setNotice(null)}>
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {loading ? (
           <Loading label="Loading claims..." />

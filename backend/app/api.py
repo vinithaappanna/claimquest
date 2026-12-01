@@ -154,6 +154,9 @@ def list_claims(
     }
 
 
+EXPORT_ROW_CAP = 10_000  # documented in the UI; keeps exports fast and files manageable
+
+
 @router.get("/claims/export")
 def export_claims(
     search: str | None = Query(None, max_length=80),
@@ -207,10 +210,10 @@ def export_claims(
             LEFT JOIN predictions pr ON pr.claim_id = c.id
             {where}
             ORDER BY c.service_date DESC, c.claim_number
-            LIMIT 10000
+            LIMIT :cap
             """
         ),
-        params,
+        {**params, "cap": EXPORT_ROW_CAP},
     ).all()
 
     def generate():
@@ -239,7 +242,7 @@ def export_claims(
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',
             "X-Export-Row-Count": str(len(rows)),
-            "X-Export-Capped": "true" if len(rows) >= 10000 else "false",
+            "X-Export-Capped": "true" if len(rows) >= EXPORT_ROW_CAP else "false",
         },
     )
 
