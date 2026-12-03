@@ -29,6 +29,12 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.2.1 - 2026-12-03 (review follow-up, same day)
+- Worklist dropdown now stays on the applied worklist (name + live count
+  visible) instead of snapping back to the placeholder; manually editing any
+  filter afterward switches the dropdown to "<name> (modified)" so the saved
+  selection and local edits are distinguishable. Reset clears the selection.
+
 ### v1.2.0 - 2026-12-03 (second every-2-days improvement round)
 - Named worklists: save the current explorer filter set as a named queue and
   re-apply it from a dropdown that shows the live claim count per worklist.

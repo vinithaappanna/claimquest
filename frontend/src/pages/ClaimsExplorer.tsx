@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, exportClaimsCsv } from "../api";
 import { Badge, Card, EmptyState, ErrorState, Loading, fmtMoney, riskTone, statusTone } from "../components/ui";
@@ -19,6 +19,7 @@ export default function ClaimsExplorerPage() {
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [worklists, setWorklists] = useState<any[]>([]);
+  const [activeListId, setActiveListId] = useState<string | null>(null);
   const [savingList, setSavingList] = useState(false);
   const [listName, setListName] = useState("");
 
@@ -38,6 +39,7 @@ export default function ClaimsExplorerPage() {
     setCategory(f.category || "");
     setMinRisk(f.min_risk !== undefined && f.min_risk !== "" ? String(f.min_risk) : "");
     setPage(1);
+    setActiveListId(String(wl.id));
   };
 
   const saveWorklist = async () => {
@@ -50,10 +52,11 @@ export default function ClaimsExplorerPage() {
     if (category) filters.category = category;
     if (minRisk) filters.min_risk = Number(minRisk);
     try {
-      await api.createWorklist(name, filters);
-      setNotice(`Saved worklist \"${name}\". It now appears in the worklist dropdown.`);
+      const created = await api.createWorklist(name, filters);
+      setNotice(`Saved worklist \"${name}\". It is now the active worklist.`);
       setListName("");
       setSavingList(false);
+      if (created && created.id !== undefined) setActiveListId(String(created.id));
       refreshWorklists();
     } catch (e: any) {
       setNotice(`Could not save worklist: ${e.message}`);
@@ -86,6 +89,27 @@ export default function ClaimsExplorerPage() {
     load();
   }, [load]);
 
+  const currentFilters = useMemo(() => {
+    const f: Record<string, unknown> = {};
+    if (search) f.search = search;
+    if (status) f.status = status;
+    if (payerId) f.payer_id = Number(payerId);
+    if (category) f.category = category;
+    if (minRisk) f.min_risk = Number(minRisk);
+    return f;
+  }, [search, status, payerId, category, minRisk]);
+
+  const filtersEqual = (a: Record<string, unknown>, b: Record<string, unknown>) => {
+    const ka = Object.keys(a);
+    const kb = Object.keys(b);
+    return ka.length === kb.length && ka.every((k) => String(a[k]) === String(b[k]));
+  };
+
+  const activeWorklist = worklists.find((w) => String(w.id) === activeListId);
+  const noFiltersActive = Object.keys(currentFilters).length === 0;
+  const worklistModified = !!activeWorklist && !noFiltersActive && !filtersEqual(activeWorklist.filters || {}, currentFilters);
+  const worklistSelectValue = activeWorklist && !noFiltersActive && !worklistModified ? String(activeWorklist.id) : worklistModified ? "__modified" : "";
+
   const applyFilter = (setter: (v: string) => void) => (v: string) => {
     setPage(1);
     setter(v);
@@ -104,8 +128,16 @@ export default function ClaimsExplorerPage() {
         <div className="filter-bar" style={{ marginBottom: 10 }}>
           <div className="field" style={{ minWidth: 260 }}>
             <label>Worklists</label>
-            <select value="" onChange={(e) => { if (e.target.value) applyWorklist(e.target.value); }}>
+            <select
+              value={worklistSelectValue}
+              onChange={(e) => { if (e.target.value && e.target.value !== "__modified") applyWorklist(e.target.value); }}
+            >
               <option value="">Apply a saved worklist...</option>
+              {worklistModified && (
+                <option value="__modified" disabled>
+                  {activeWorklist.name} (modified)
+                </option>
+              )}
               {worklists.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name} ({(w.claims ?? 0).toLocaleString()} claims)
@@ -191,6 +223,7 @@ export default function ClaimsExplorerPage() {
               setCategory("");
               setMinRisk("");
               setPage(1);
+              setActiveListId(null);
             }}
           >
             Reset
