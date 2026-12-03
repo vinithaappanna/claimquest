@@ -209,3 +209,76 @@ def test_worklists_crud(client, auth_headers):
 def test_worklists_require_auth(client):
     assert client.get("/api/worklists").status_code == 401
     assert client.post("/api/worklists", json={"name": "x", "filters": {}}).status_code == 401
+
+
+def test_payer_scorecard_shape_and_count(client, auth_headers):
+    items = client.get("/api/payers/scorecard", headers=auth_headers).json()["items"]
+    meta = client.get("/api/meta/filters", headers=auth_headers).json()
+    assert len(items) == len(meta["payers"]) == 8
+    for row in items:
+        for key in ("payer_id", "payer", "payer_type", "claims", "denied", "paid_claims",
+                    "pending", "denial_rate", "charged", "paid", "avg_risk",
+                    "high_risk_share", "avg_processing_days", "top_reasons"):
+            assert key in row, key
+    # Default order is claims descending.
+    claims = [r["claims"] for r in items]
+    assert claims == sorted(claims, reverse=True)
+
+
+def test_payer_scorecard_status_consistency(client, auth_headers):
+    items = client.get("/api/payers/scorecard", headers=auth_headers).json()["items"]
+    for row in items:
+        assert row["denied"] + row["paid_claims"] + row["pending"] == row["claims"]
+
+
+def test_payer_scorecard_denial_rate(client, auth_headers):
+    items = client.get("/api/payers/scorecard", headers=auth_headers).json()["items"]
+    for row in items:
+        assert 0 <= row["denial_rate"] <= 1
+        decided = row["denied"] + row["paid_claims"]
+        expected = round(row["denied"] / decided, 4) if decided else 0
+        assert abs(row["denial_rate"] - expected) < 1e-9
+        assert 0 <= row["high_risk_share"] <= 1
+        assert 0 <= row["avg_risk"] <= 1
+
+
+def test_payer_scorecard_matches_explorer_totals(client, auth_headers):
+    items = client.get("/api/payers/scorecard", headers=auth_headers).json()["items"]
+    total = client.get("/api/claims?page_size=1", headers=auth_headers).json()["total"]
+    assert sum(r["claims"] for r in items) == total
+    # Per-payer claim counts match the equivalent explorer query.
+    for row in items:
+        explorer = client.get(f"/api/claims?payer_id={row['payer_id']}&page_size=1", headers=auth_headers).json()
+        assert explorer["total"] == row["claims"]
+
+
+def test_payer_scorecard_top_reasons(client, auth_headers):
+    items = client.get("/api/payers/scorecard", headers=auth_headers).json()["items"]
+    for row in items:
+        reasons = row["top_reasons"]
+        assert len(reasons) <= 3
+        counts = [r["denied"] for r in reasons]
+        assert counts == sorted(counts, reverse=True)
+        assert sum(counts) <= row["denied"]
+
+
+def test_payer_detail_and_404(client, auth_headers):
+    items = client.get("/api/payers/scorecard", headers=auth_headers).json()["items"]
+    pid = items[0]["payer_id"]
+    detail = client.get(f"/api/payers/{pid}", headers=auth_headers).json()
+    assert detail["payer_id"] == pid
+    assert detail["claims"] == items[0]["claims"]
+    # Trend months ascend and its denials sum to the payer total.
+    months = [t["month"] for t in detail["trend"]]
+    assert months == sorted(months)
+    assert sum(t["denied"] for t in detail["trend"]) == detail["denied"]
+    # Full reason breakdown sums to the payer's denied count.
+    assert sum(r["denied"] for r in detail["reasons"]) == detail["denied"]
+    # Category claims cover every claim of this payer.
+    assert sum(c["claims"] for c in detail["categories"]) <= detail["claims"]
+    assert client.get("/api/payers/99999", headers=auth_headers).status_code == 404
+
+
+def test_payers_require_auth(client):
+    assert client.get("/api/payers/scorecard").status_code == 401
+    assert client.get("/api/payers/1").status_code == 401

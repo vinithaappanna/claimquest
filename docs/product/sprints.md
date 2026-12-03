@@ -29,6 +29,16 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.3.0 - 2026-12-03 (third improvement round)
+- Payer scorecard: new page with per-payer volume, denial rate, average model
+  risk, high-risk share, hypothetical paid amount (historical paid-amount
+  basis) and top denial reasons, sortable. Selecting a payer opens a drill-down
+  with the full reason breakdown, monthly claims vs denials chart, and
+  denial-heavy procedure categories, plus a link to that payer's claims.
+  API: GET /api/payers/scorecard and /api/payers/{id}. 7 new tests (41 total)
+  covering shape, status and denial-rate consistency, explorer-count agreement,
+  drill-down sums, 404 and auth.
+
 ### v1.2.1 - 2026-12-03 (review follow-up, same day)
 - Worklist dropdown now stays on the applied worklist (name + live count
   visible) instead of snapping back to the placeholder; manually editing any

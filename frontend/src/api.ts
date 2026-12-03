@@ -89,6 +89,8 @@ export const api = {
   deleteWorklist: (id: number) => request<any>(`/worklists/${id}`, { method: "DELETE" }),
   claimDetail: (claimNumber: string) => request<any>(`/claims/${encodeURIComponent(claimNumber)}`),
   denialsSummary: () => request<any>("/denials/summary"),
+  payerScorecard: () => request<any>("/payers/scorecard"),
+  payerDetail: (id: number) => request<any>(`/payers/${id}`),
   predictionsSummary: () => request<any>("/predictions/summary"),
   highRisk: (limit = 20, scope: "open" | "history" = "open") =>
     request<any>(`/predictions/high-risk?limit=${limit}&scope=${scope}`),

@@ -346,6 +346,19 @@ def claim_detail(claim_number: str, db: Session = Depends(get_db), _: str = Depe
     return detail
 
 
+@router.get("/payers/scorecard")
+def payer_scorecard(db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+    return {"items": analytics.payer_scorecard(db)}
+
+
+@router.get("/payers/{payer_id}")
+def payer_detail(payer_id: int, db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+    detail = analytics.payer_detail(db, payer_id)
+    if detail is None:
+        raise HTTPException(404, "payer not found")
+    return detail
+
+
 @router.get("/denials/summary")
 def denials_summary(db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
     return {

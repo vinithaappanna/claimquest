@@ -299,3 +299,132 @@ def product_insights(db: Session) -> dict:
         "funnel": {"dashboard": funnel.dashboard, "claims_explorer": funnel.explorer,
                    "risk_predictions": funnel.risk, "simulator": funnel.simulator},
     }
+
+
+def payer_scorecard(db: Session) -> list[dict]:
+    """Per-payer aggregates for the scorecard page.
+
+    Money figures are hypothetical: paid is the historical paid-amount basis
+    (never billed = collectible). Risk figures come from the current model's
+    stored scores (denial-lr-v1); they are model output, not outcomes.
+    """
+    rows = db.execute(
+        text(
+            """
+            SELECT p.id, p.name, p.payer_type,
+                   count(*) AS claims,
+                   count(*) FILTER (WHERE c.status = 'denied') AS denied,
+                   count(*) FILTER (WHERE c.status = 'paid') AS paid_claims,
+                   count(*) FILTER (WHERE c.status = 'pending') AS pending,
+                   COALESCE(sum(c.charge_amount), 0) AS charged,
+                   COALESCE(sum(c.paid_amount), 0) AS paid,
+                   COALESCE(avg(pr.risk_score), 0) AS avg_risk,
+                   count(*) FILTER (WHERE pr.risk_band = 'high') AS high_risk,
+                   COALESCE(avg(c.processed_date - c.received_date)
+                            FILTER (WHERE c.processed_date IS NOT NULL), 0) AS avg_days
+            FROM claims c
+            JOIN payers p ON p.id = c.payer_id
+            LEFT JOIN predictions pr ON pr.claim_id = c.id
+            GROUP BY p.id, p.name, p.payer_type
+            ORDER BY claims DESC
+            """
+        )
+    ).all()
+    reason_rows = db.execute(
+        text(
+            """
+            SELECT c.payer_id, dr.description, count(*) AS n
+            FROM claims c JOIN denial_reasons dr ON dr.id = c.denial_reason_id
+            WHERE c.status = 'denied'
+            GROUP BY c.payer_id, dr.description
+            ORDER BY c.payer_id, n DESC, dr.description
+            """
+        )
+    ).all()
+    top: dict[int, list[dict]] = {}
+    for r in reason_rows:
+        bucket = top.setdefault(r.payer_id, [])
+        if len(bucket) < 3:
+            bucket.append({"reason": r.description, "denied": r.n})
+    items = []
+    for r in rows:
+        decided = r.denied + r.paid_claims
+        items.append(
+            {
+                "payer_id": r.id, "payer": r.name, "payer_type": r.payer_type,
+                "claims": r.claims, "denied": r.denied, "paid_claims": r.paid_claims,
+                "pending": r.pending,
+                "denial_rate": round(r.denied / decided, 4) if decided else 0,
+                "charged": float(r.charged), "paid": float(r.paid),
+                "avg_risk": round(float(r.avg_risk), 4),
+                "high_risk_share": round(r.high_risk / r.claims, 4) if r.claims else 0,
+                "avg_processing_days": round(float(r.avg_days), 1),
+                "top_reasons": top.get(r.id, []),
+            }
+        )
+    return items
+
+
+def payer_detail(db: Session, payer_id: int) -> dict | None:
+    """Drill-down for one payer: scorecard row plus full reason breakdown,
+    monthly trend and denial-heavy procedure categories."""
+    if db.get(Payer, payer_id) is None:
+        return None
+    base = next((r for r in payer_scorecard(db) if r["payer_id"] == payer_id), None)
+    if base is None:  # payer exists but has no claims in the store
+        base = {
+            "payer_id": payer_id, "claims": 0, "denied": 0, "paid_claims": 0,
+            "pending": 0, "denial_rate": 0, "charged": 0.0, "paid": 0.0,
+            "avg_risk": 0.0, "high_risk_share": 0.0, "avg_processing_days": 0.0,
+            "top_reasons": [],
+        }
+    reasons = db.execute(
+        text(
+            """
+            SELECT dr.code, dr.description, dr.category, count(*) AS n
+            FROM claims c JOIN denial_reasons dr ON dr.id = c.denial_reason_id
+            WHERE c.status = 'denied' AND c.payer_id = :p
+            GROUP BY dr.code, dr.description, dr.category
+            ORDER BY n DESC, dr.description
+            """
+        ),
+        {"p": payer_id},
+    ).all()
+    trend = db.execute(
+        text(
+            """
+            SELECT to_char(date_trunc('month', c.service_date), 'YYYY-MM') AS month,
+                   count(*) AS claims,
+                   count(*) FILTER (WHERE c.status = 'denied') AS denied
+            FROM claims c WHERE c.payer_id = :p
+            GROUP BY 1 ORDER BY 1
+            """
+        ),
+        {"p": payer_id},
+    ).all()
+    categories = db.execute(
+        text(
+            """
+            SELECT pr.category,
+                   count(*) AS claims,
+                   count(*) FILTER (WHERE c.status = 'denied') AS denied
+            FROM claims c JOIN procedures pr ON pr.id = c.procedure_id
+            WHERE c.payer_id = :p
+            GROUP BY pr.category
+            ORDER BY denied DESC, claims DESC
+            LIMIT 6
+            """
+        ),
+        {"p": payer_id},
+    ).all()
+    return {
+        **base,
+        "reasons": [
+            {"code": r.code, "reason": r.description, "category": r.category, "denied": r.n}
+            for r in reasons
+        ],
+        "trend": [{"month": r.month, "claims": r.claims, "denied": r.denied} for r in trend],
+        "categories": [
+            {"category": r.category, "claims": r.claims, "denied": r.denied} for r in categories
+        ],
+    }
