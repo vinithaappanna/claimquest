@@ -4,11 +4,12 @@ RICE = (Reach x Impact x Confidence) / Effort. Reach = synthetic users affected
 per quarter (demo scale: 180 users). Impact: 3 = high, 2 = medium, 1 = low.
 Confidence reflects evidence quality. Effort in person-weeks.
 
-## Shipped in v1.1
+## Shipped since v1.0 (improvement rounds)
 
 | Item | Reach | Impact | Confidence | Effort | RICE | Status |
 |---|---|---|---|---|---|---|
-| CSV export from explorer | 130 | 1 | 90% | 0.5 | 234 | Shipped 2026-12-01 |
+| Worklist: save filter sets as named queues | 140 | 2 | 80% | 2 | 112 | Shipped 2026-12-03 (v1.2.0) |
+| CSV export from explorer | 130 | 1 | 90% | 0.5 | 234 | Shipped 2026-12-01 (v1.1.0) |
 
 ## Shipped in v1.0 (highest RICE first)
 
@@ -26,7 +27,6 @@ Confidence reflects evidence quality. Effort in person-weeks.
 
 | # | Item | Reach | Impact | Confidence | Effort | RICE | Rationale |
 |---|---|---|---|---|---|---|---|
-| 1 | Worklist: save filter sets as named queues | 140 | 2 | 80% | 2 | 112 | Analysts asked for persistent queues in discovery notes (persona Dana) |
 | 3 | Payer scorecard drill-down page | 120 | 2 | 70% | 2.5 | 67 | Payer patterns are the top assistant topic |
 | 4 | Appeal-letter draft assistant | 80 | 2 | 40% | 4 | 16 | High value but needs careful guardrails |
 | 5 | Threshold tuner for risk model | 60 | 1 | 60% | 1.5 | 24 | Ops teams trade precision/recall differently |
@@ -34,7 +34,7 @@ Confidence reflects evidence quality. Effort in person-weeks.
 | 7 | Scheduled email digests | 100 | 1 | 60% | 2 | 30 | Engagement play; watch WAU first |
 | 8 | Real claims ingestion (837P) | 180 | 3 | 20% | 13 | 8 | Strategic but heavy; revisit after pilot |
 
-Items 1-3 fill the next two improvement cycles (see roadmap.md).
+Item 3 (payer scorecard) headlines the next improvement round (see roadmap.md).
 
 ## Verification debt (closed)
 - ~~Docker Compose end-to-end boot~~ **Closed 2026-12-01**: the `compose-smoke`

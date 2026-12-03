@@ -21,13 +21,21 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 - Independent-seed evaluation + model card (2 pts) — Done
 
 ## Sprint 4 (2026-12-14 → 2026-12-27) — Workflow depth (planned)
-- Named worklists (5 pts), payer scorecard (5 pts)
+- ~~Named worklists (5 pts)~~ shipped early in v1.2.0 (2026-12-03 improvement round), payer scorecard (5 pts)
 - ~~CSV export (2 pts)~~ shipped early in v1.1.0 (2026-12-01 improvement round)
 - Assistant session context (3 pts), polish + empty states audit (3 pts)
 
 ---
 
 ## Release notes
+
+### v1.2.0 - 2026-12-03 (second every-2-days improvement round)
+- Named worklists: save the current explorer filter set as a named queue and
+  re-apply it from a dropdown that shows the live claim count per worklist.
+  CRUD API (GET/POST/DELETE /api/worklists) with validation (filter keys and
+  values, duplicate names 409) and a migration (002_worklists). Explorer
+  filter-clause building refactored into one shared helper used by the list,
+  CSV export and worklist counts. 3 new tests (34 total).
 
 ### v1.1.0 - 2026-12-01 (first every-2-days improvement round)
 - CSV export from the Claims Explorer: the current filter set downloads as CSV

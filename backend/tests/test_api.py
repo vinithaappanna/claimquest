@@ -180,3 +180,32 @@ def test_meta_filters(client, auth_headers):
     meta = client.get("/api/meta/filters", headers=auth_headers).json()
     assert len(meta["payers"]) == 8
     assert meta["date_range"]["min"] < meta["date_range"]["max"]
+
+
+def test_worklists_crud(client, auth_headers):
+    res = client.post("/api/worklists", json={"name": "High-risk pending", "filters": {"status": "pending", "min_risk": 0.35}}, headers=auth_headers)
+    assert res.status_code == 201
+    wl_id = res.json()["id"]
+
+    res = client.post("/api/worklists", json={"name": "high-risk PENDING", "filters": {}}, headers=auth_headers)
+    assert res.status_code == 409
+
+    res = client.post("/api/worklists", json={"name": "Bad filters", "filters": {"bogus": 1}}, headers=auth_headers)
+    assert res.status_code == 400
+    res = client.post("/api/worklists", json={"name": "Bad risk", "filters": {"min_risk": 7}}, headers=auth_headers)
+    assert res.status_code == 400
+
+    lst = client.get("/api/worklists", headers=auth_headers).json()["items"]
+    wl = [w for w in lst if w["id"] == wl_id][0]
+    # Count must match the equivalent explorer query.
+    explorer = client.get("/api/claims?status=pending&min_risk=0.35", headers=auth_headers).json()
+    assert wl["claims"] == explorer["total"]
+    assert wl["filters"] == {"status": "pending", "min_risk": 0.35}
+
+    assert client.delete(f"/api/worklists/{wl_id}", headers=auth_headers).status_code == 204
+    assert client.delete(f"/api/worklists/{wl_id}", headers=auth_headers).status_code == 404
+
+
+def test_worklists_require_auth(client):
+    assert client.get("/api/worklists").status_code == 401
+    assert client.post("/api/worklists", json={"name": "x", "filters": {}}).status_code == 401

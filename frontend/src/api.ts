@@ -83,6 +83,10 @@ export const api = {
     ).toString();
     return request<any>(`/claims?${qs}`);
   },
+  worklists: () => request<any>("/worklists"),
+  createWorklist: (name: string, filters: Record<string, unknown>) =>
+    request<any>("/worklists", { method: "POST", body: JSON.stringify({ name, filters }) }),
+  deleteWorklist: (id: number) => request<any>(`/worklists/${id}`, { method: "DELETE" }),
   claimDetail: (claimNumber: string) => request<any>(`/claims/${encodeURIComponent(claimNumber)}`),
   denialsSummary: () => request<any>("/denials/summary"),
   predictionsSummary: () => request<any>("/predictions/summary"),

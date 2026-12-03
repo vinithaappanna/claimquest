@@ -18,6 +18,47 @@ export default function ClaimsExplorerPage() {
   const [page, setPage] = useState(Number(searchParams.get("page") || 1));
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [worklists, setWorklists] = useState<any[]>([]);
+  const [savingList, setSavingList] = useState(false);
+  const [listName, setListName] = useState("");
+
+  const refreshWorklists = useCallback(() => {
+    api.worklists().then((r) => setWorklists(r.items || [])).catch(() => {});
+  }, []);
+
+  useEffect(refreshWorklists, [refreshWorklists]);
+
+  const applyWorklist = (id: string) => {
+    const wl = worklists.find((w) => String(w.id) === id);
+    if (!wl) return;
+    const f = wl.filters || {};
+    setSearch(f.search || "");
+    setStatus(f.status || "");
+    setPayerId(f.payer_id ? String(f.payer_id) : "");
+    setCategory(f.category || "");
+    setMinRisk(f.min_risk !== undefined && f.min_risk !== "" ? String(f.min_risk) : "");
+    setPage(1);
+  };
+
+  const saveWorklist = async () => {
+    const name = listName.trim();
+    if (!name) return;
+    const filters: Record<string, unknown> = {};
+    if (search) filters.search = search;
+    if (status) filters.status = status;
+    if (payerId) filters.payer_id = Number(payerId);
+    if (category) filters.category = category;
+    if (minRisk) filters.min_risk = Number(minRisk);
+    try {
+      await api.createWorklist(name, filters);
+      setNotice(`Saved worklist \"${name}\". It now appears in the worklist dropdown.`);
+      setListName("");
+      setSavingList(false);
+      refreshWorklists();
+    } catch (e: any) {
+      setNotice(`Could not save worklist: ${e.message}`);
+    }
+  };
 
   useEffect(() => {
     api.filters().then(setMeta).catch(() => {});
@@ -60,6 +101,40 @@ export default function ClaimsExplorerPage() {
       </div>
 
       <Card>
+        <div className="filter-bar" style={{ marginBottom: 10 }}>
+          <div className="field" style={{ minWidth: 260 }}>
+            <label>Worklists</label>
+            <select value="" onChange={(e) => { if (e.target.value) applyWorklist(e.target.value); }}>
+              <option value="">Apply a saved worklist...</option>
+              {worklists.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name} ({(w.claims ?? 0).toLocaleString()} claims)
+                </option>
+              ))}
+            </select>
+          </div>
+          {savingList ? (
+            <div className="field" style={{ minWidth: 280 }}>
+              <label>Name this worklist</label>
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  type="text"
+                  placeholder="e.g. High-risk pending"
+                  value={listName}
+                  onChange={(e) => setListName(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") saveWorklist(); }}
+                />
+                <button className="btn btn-primary" onClick={saveWorklist}>Save</button>
+                <button className="btn btn-secondary" onClick={() => { setSavingList(false); setListName(""); }}>Cancel</button>
+              </div>
+            </div>
+          ) : (
+            <button className="btn btn-secondary" onClick={() => setSavingList(true)}>
+              Save current filters as worklist
+            </button>
+          )}
+        </div>
+
         <div className="filter-bar">
           <div className="field" style={{ minWidth: 220 }}>
             <label>Search</label>

@@ -34,6 +34,11 @@ class SimulatorRequest(BaseModel):
     reductions: dict[str, float] = Field(default_factory=dict)
 
 
+class WorklistIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    filters: dict = Field(default_factory=dict)
+
+
 @router.get("/health")
 def health():
     return {"status": "ok"}
@@ -80,23 +85,15 @@ CLAIM_SORTS = {
     "risk": "pr.risk_score",
 }
 
-
-@router.get("/claims")
-def list_claims(
-    search: str | None = Query(None, max_length=80),
-    status: Literal["paid", "denied", "pending"] | None = None,
-    payer_id: int | None = None,
-    category: str | None = Query(None, max_length=60),
-    from_d: date | None = Query(None, alias="from"),
-    to_d: date | None = Query(None, alias="to"),
-    min_risk: float | None = Query(None, ge=0, le=1),
-    sort: str = Query("service_date"),
-    order: Literal["asc", "desc"] = "desc",
-    page: int = Query(1, ge=1),
-    page_size: int = Query(25, ge=1, le=100),
-    db: Session = Depends(get_db),
-    _: str = Depends(auth.require_user),
-):
+def claim_filter_clauses(
+    search: str | None,
+    status: str | None,
+    payer_id: int | None,
+    category: str | None,
+    from_d: date | None,
+    to_d: date | None,
+    min_risk: float | None,
+) -> tuple[list[str], dict]:
     clauses, params = [], {}
     if search:
         clauses.append("(c.claim_number ILIKE :q OR pc.code ILIKE :q OR pc.description ILIKE :q OR m.member_ref ILIKE :q)")
@@ -119,18 +116,40 @@ def list_claims(
     if min_risk is not None:
         clauses.append("pr.risk_score >= :min_risk")
         params["min_risk"] = min_risk
+    return clauses, params
+
+
+CLAIMS_FROM = """
+    FROM claims c
+    JOIN payers p ON p.id = c.payer_id
+    JOIN providers pv ON pv.id = c.provider_id
+    JOIN procedures pc ON pc.id = c.procedure_id
+    JOIN members m ON m.id = c.member_id
+    LEFT JOIN predictions pr ON pr.claim_id = c.id
+"""
+
+
+@router.get("/claims")
+def list_claims(
+    search: str | None = Query(None, max_length=80),
+    status: Literal["paid", "denied", "pending"] | None = None,
+    payer_id: int | None = None,
+    category: str | None = Query(None, max_length=60),
+    from_d: date | None = Query(None, alias="from"),
+    to_d: date | None = Query(None, alias="to"),
+    min_risk: float | None = Query(None, ge=0, le=1),
+    sort: str = Query("service_date"),
+    order: Literal["asc", "desc"] = "desc",
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+    db: Session = Depends(get_db),
+    _: str = Depends(auth.require_user),
+):
+    clauses, params = claim_filter_clauses(search, status, payer_id, category, from_d, to_d, min_risk)
     where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
     order_col = CLAIM_SORTS.get(sort, "c.service_date")
 
-    base = f"""
-        FROM claims c
-        JOIN payers p ON p.id = c.payer_id
-        JOIN providers pv ON pv.id = c.provider_id
-        JOIN procedures pc ON pc.id = c.procedure_id
-        JOIN members m ON m.id = c.member_id
-        LEFT JOIN predictions pr ON pr.claim_id = c.id
-        {where}
-    """
+    base = CLAIMS_FROM + where
     total = db.execute(text(f"SELECT count(*) {base}"), params).scalar()
     rows = db.execute(
         text(
@@ -171,28 +190,7 @@ def export_claims(
 ):
     """CSV export of the current explorer filter set. Capped at 10,000 rows
     (documented in the UI); the cap keeps exports fast and files manageable."""
-    clauses, params = [], {}
-    if search:
-        clauses.append("(c.claim_number ILIKE :q OR pc.code ILIKE :q OR pc.description ILIKE :q OR m.member_ref ILIKE :q)")
-        params["q"] = f"%{search}%"
-    if status:
-        clauses.append("c.status = :status")
-        params["status"] = status
-    if payer_id:
-        clauses.append("c.payer_id = :payer_id")
-        params["payer_id"] = payer_id
-    if category:
-        clauses.append("pc.category = :category")
-        params["category"] = category
-    if from_d:
-        clauses.append("c.service_date >= :from_d")
-        params["from_d"] = from_d
-    if to_d:
-        clauses.append("c.service_date <= :to_d")
-        params["to_d"] = to_d
-    if min_risk is not None:
-        clauses.append("pr.risk_score >= :min_risk")
-        params["min_risk"] = min_risk
+    clauses, params = claim_filter_clauses(search, status, payer_id, category, from_d, to_d, min_risk)
     where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
     rows = db.execute(
         text(
@@ -202,12 +200,7 @@ def export_claims(
                    p.name AS payer, pv.name AS provider,
                    pc.code AS procedure_code, pc.description AS procedure, pc.category,
                    m.member_ref, pr.risk_score, pr.risk_band
-            FROM claims c
-            JOIN payers p ON p.id = c.payer_id
-            JOIN providers pv ON pv.id = c.provider_id
-            JOIN procedures pc ON pc.id = c.procedure_id
-            JOIN members m ON m.id = c.member_id
-            LEFT JOIN predictions pr ON pr.claim_id = c.id
+            {CLAIMS_FROM}
             {where}
             ORDER BY c.service_date DESC, c.claim_number
             LIMIT :cap
@@ -245,6 +238,72 @@ def export_claims(
             "X-Export-Capped": "true" if len(rows) >= EXPORT_ROW_CAP else "false",
         },
     )
+
+
+WORKLIST_FILTER_KEYS = {"search", "status", "payer_id", "category", "from", "to", "min_risk"}
+
+
+def _worklist_clauses(filters: dict) -> tuple[list[str], dict]:
+    try:
+        payer_id = int(filters["payer_id"]) if filters.get("payer_id") not in (None, "") else None
+        min_risk = float(filters["min_risk"]) if filters.get("min_risk") not in (None, "") else None
+        from_d = date.fromisoformat(str(filters["from"])) if filters.get("from") else None
+        to_d = date.fromisoformat(str(filters["to"])) if filters.get("to") else None
+    except (ValueError, TypeError):
+        raise HTTPException(400, "invalid filter values in worklist")
+    status = filters.get("status") or None
+    if status not in (None, "paid", "denied", "pending"):
+        raise HTTPException(400, "invalid status in worklist")
+    if min_risk is not None and not 0 <= min_risk <= 1:
+        raise HTTPException(400, "min_risk must be between 0 and 1")
+    return claim_filter_clauses(
+        filters.get("search") or None, status, payer_id,
+        filters.get("category") or None, from_d, to_d, min_risk,
+    )
+
+
+@router.get("/worklists")
+def list_worklists(db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+    rows = db.execute(
+        text("SELECT id, name, filters, created_at FROM worklists ORDER BY name")
+    ).all()
+    items = []
+    for r in rows:
+        clauses, params = _worklist_clauses(dict(r.filters))
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        count = db.execute(text(f"SELECT count(*) {CLAIMS_FROM} {where}"), params).scalar()
+        items.append({
+            "id": r.id, "name": r.name, "filters": dict(r.filters),
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+            "claims": count,
+        })
+    return {"items": items}
+
+
+@router.post("/worklists", status_code=201)
+def create_worklist(body: WorklistIn, db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+    unknown = set(body.filters) - WORKLIST_FILTER_KEYS
+    if unknown:
+        raise HTTPException(400, f"unknown filter keys: {sorted(unknown)}")
+    _worklist_clauses(body.filters)  # validates values
+    name = body.name.strip()
+    exists = db.execute(text("SELECT 1 FROM worklists WHERE lower(name) = lower(:n)"), {"n": name}).scalar()
+    if exists:
+        raise HTTPException(409, "a worklist with this name already exists")
+    row = db.execute(
+        text("INSERT INTO worklists (name, filters) VALUES (:n, :f) RETURNING id, created_at"),
+        {"n": name, "f": json.dumps(body.filters)},
+    ).one()
+    db.commit()
+    return {"id": row.id, "name": name, "filters": body.filters, "created_at": row.created_at.isoformat()}
+
+
+@router.delete("/worklists/{worklist_id}", status_code=204)
+def delete_worklist(worklist_id: int, db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+    res = db.execute(text("DELETE FROM worklists WHERE id = :i"), {"i": worklist_id})
+    db.commit()
+    if res.rowcount == 0:
+        raise HTTPException(404, "worklist not found")
 
 
 @router.get("/claims/{claim_number}")

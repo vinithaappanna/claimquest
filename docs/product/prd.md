@@ -36,6 +36,8 @@
 - FR-2 Explorer filters compose (status + payer + category + risk + search).
 - FR-2a The current explorer filter set exports as CSV (authenticated, capped
   at 10,000 rows with the cap disclosed in the UI and response headers).
+- FR-2b Filter sets save as named worklists and re-apply from a dropdown that
+  shows the live claim count per worklist; duplicate names are rejected (409).
 - FR-3 Every denied claim shows its recorded reason (a payer-supplied label, not a proven root cause) and a recommended action.
 - FR-4 Every claim carries a model risk score, band and up to 3 factors.
 - FR-5 Simulator rejects unknown categories and out-of-range percentages (400).
@@ -46,7 +48,7 @@
 ## Non-functional requirements
 - NFR-1 One-command local run via Docker Compose.
 - NFR-2 52k-claim seed in < 60s on a laptop; API p95 < 500ms on seeded data.
-- NFR-3 31 automated tests (unit + integration) green in CI on every push.
+- NFR-3 34 automated tests (unit + integration) green in CI on every push.
 - NFR-4 No secrets in the repository; no real patient data anywhere.
 - NFR-5 UI remains usable at 360px width.
 
