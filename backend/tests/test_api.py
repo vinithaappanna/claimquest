@@ -282,3 +282,48 @@ def test_payer_detail_and_404(client, auth_headers):
 def test_payers_require_auth(client):
     assert client.get("/api/payers/scorecard").status_code == 401
     assert client.get("/api/payers/1").status_code == 401
+
+
+def test_threshold_tuner_shape_and_basis(client, auth_headers):
+    res = client.get("/api/predictions/threshold?threshold=0.25", headers=auth_headers)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["applied_threshold"] == 0.25
+    assert "holdout" in body["basis"] and "development" in body["basis"]
+    q = body["open_queue"]
+    assert 0 <= q["flagged"] <= q["pending_total"]
+    assert q["billed_charges"] >= 0
+    # Accuracy figures must come from the dev curve, not the holdout.
+    summary = client.get("/api/predictions/summary", headers=auth_headers).json()["metrics"]
+    curve = {c["threshold"]: c for c in summary["dev_threshold_curve"]}
+    assert body["development_split"] == curve[0.25]
+
+
+def test_threshold_tuner_monotonic(client, auth_headers):
+    prev_flagged, prev_recall = None, None
+    for t in (0.1, 0.2, 0.3, 0.4, 0.5):
+        b = client.get(f"/api/predictions/threshold?threshold={t}", headers=auth_headers).json()
+        flagged, recall = b["open_queue"]["flagged"], b["development_split"]["recall"]
+        if prev_flagged is not None:
+            assert flagged <= prev_flagged  # higher threshold flags fewer
+            assert recall <= prev_recall + 1e-9
+        prev_flagged, prev_recall = flagged, recall
+
+
+def test_threshold_tuner_matches_open_queue_and_validates(client, auth_headers):
+    # Default model threshold queue count agrees with the Risk page open queue for the high band
+    # only when thresholds coincide; here check snapping and range validation instead.
+    b = client.get("/api/predictions/threshold?threshold=0.26", headers=auth_headers).json()
+    assert b["applied_threshold"] in (0.25, 0.275)
+    assert client.get("/api/predictions/threshold?threshold=0.9", headers=auth_headers).status_code == 422
+    assert client.get("/api/predictions/threshold?threshold=0.01", headers=auth_headers).status_code == 422
+
+
+def test_threshold_requires_auth(client):
+    assert client.get("/api/predictions/threshold").status_code == 401
+
+
+def test_dev_curve_does_not_alter_holdout_headline(client, auth_headers):
+    m = client.get("/api/predictions/summary", headers=auth_headers).json()["metrics"]
+    assert m["independent_holdout"]["seed"] == 90210
+    assert "dev_threshold_curve" not in m["independent_holdout"]

@@ -198,6 +198,20 @@ def train() -> dict:
         y = test_df["denied"].to_numpy()
         dev = _classification_metrics(y, proba, best_t)
 
+        # Threshold trade-off curve for the Risk page tuner. Computed on the
+        # DEVELOPMENT split only (labeled as such in the UI). The holdout is
+        # never used to pick or display alternative thresholds.
+        curve = []
+        for t in np.arange(0.05, 0.6001, 0.025):
+            pred = (proba >= t).astype(int)
+            flagged = int(pred.sum())
+            tp = int(((pred == 1) & (y == 1)).sum())
+            prec = tp / flagged if flagged else 0.0
+            rec = tp / int(y.sum()) if int(y.sum()) else 0.0
+            f1v = 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0
+            curve.append({"threshold": round(float(t), 3), "flagged_share": round(flagged / len(y), 4),
+                          "precision": round(prec, 4), "recall": round(rec, 4), "f1": round(f1v, 4)})
+
         # Final evaluation on an independent holdout: a fresh dataset from the
         # FROZEN generator design with a different RNG seed, never inspected
         # during development or threshold tuning.
@@ -221,6 +235,7 @@ def train() -> dict:
             "roc_auc": dev["roc_auc"],
             "pr_auc": dev["pr_auc"],
             "confusion_matrix": dev["confusion_matrix"],
+            "dev_threshold_curve": curve,
             "independent_holdout": {
                 "seed": INDEPENDENT_EVAL_SEED,
                 "rows": int(len(ind)),

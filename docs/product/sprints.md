@@ -29,6 +29,19 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.4.0 - 2026-12-05 (fourth improvement round)
+- Threshold tuner on the Risk page: a slider picks the risk cutoff and shows,
+  live, how many pending claims and how many billed dollars would be flagged,
+  plus precision/recall/F1 at that cutoff. Accuracy figures come from a
+  development-split curve written at training time (`dev_threshold_curve`);
+  the independent holdout is never used to choose or display alternative
+  thresholds, and the headline metrics are unchanged (retrain reproduced
+  holdout ROC-AUC 0.628, PR-AUC 0.254, F1 0.301). API: GET
+  /api/predictions/threshold. 5 new tests (46 total): shape and basis,
+  monotonic workload and recall, snapping and range validation, auth, and a
+  guard that the holdout block carries no curve.
+- Sandbox was reset; rebuilt from a fresh clone (seed, train) before work.
+
 ### v1.3.0 - 2026-12-03 (third improvement round)
 - Payer scorecard: new page with per-payer volume, denial rate, average model
   risk, high-risk share, hypothetical paid amount (historical paid-amount

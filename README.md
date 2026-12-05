@@ -18,7 +18,7 @@ explainable ML and an AI assistant.
 | Claims explorer | Search, composable filters (status, payer, category, min risk), pagination, named worklists (saved filter sets with live counts), CSV export of the filter set, claim detail with adjudication timeline |
 | Denial analytics | Top recorded reasons with recommended actions, payer patterns, procedure categories, recoverable revenue by category |
 | Payer scorecard | Sortable per-payer table (volume, denial rate, avg model risk, high-risk share, hypothetical paid amount, top reasons) with drill-down: all denial reasons, monthly claims vs denials, denial-heavy categories |
-| Risk predictions | Logistic-regression denial-risk model with per-claim explanations, honest dual evaluation (dev split + independent holdout) |
+| Risk predictions | Threshold tuner (live open-queue workload vs dev-split precision/recall); Logistic-regression denial-risk model with per-claim explanations, honest dual evaluation (dev split + independent holdout) |
 | What-if simulator | Per-category intervention sliders -> avoided denials, recovered revenue, rate and processing-time movement |
 | AI assistant | Natural-language answers from live data; deterministic analytics engine by default, optional LLM (OpenAI-compatible) with automatic fallback |
 | Product insights | WAU, feature adoption, funnel, assistant growth, business-outcome KPIs (synthetic telemetry, labeled) |
@@ -49,7 +49,7 @@ demo; override via `CLAIMQUEST_DEMO_USERNAME` / `CLAIMQUEST_DEMO_PASSWORD`).
 
 - **Verified end-to-end:** the clean native setup below - fresh Python venv, fresh
   PostgreSQL database, documented commands only (init_db, seed with 17 quality
-  gates, train, 41 pytest tests passing), fresh `npm ci` + production build, and
+  gates, train, 46 pytest tests passing), fresh `npm ci` + production build, and
   live smoke tests of every endpoint (auth 401/200, filters, simulator
   validation, assistant fallback).
 - **Verified end-to-end in CI:** `docker compose up --build`. The
@@ -83,7 +83,7 @@ npm run dev                        # UI on :5173 (proxies /api to :8000)
 ## Tests and quality gates
 
 ```bash
-cd backend && python -m pytest -q   # 41 tests: generator, quality gates, API, ML
+cd backend && python -m pytest -q   # 46 tests: generator, quality gates, API, ML
 ```
 
 The 17 data-quality gates (volume, referential integrity, status/reason

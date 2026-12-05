@@ -404,6 +404,50 @@ def predictions_summary(db: Session = Depends(get_db), _: str = Depends(auth.req
     }
 
 
+@router.get("/predictions/threshold")
+def predictions_threshold(
+    threshold: float = Query(0.25, ge=0.05, le=0.6),
+    db: Session = Depends(get_db),
+    _: str = Depends(auth.require_user),
+):
+    """Threshold what-if: workload on the open (pending) queue plus the
+    development-split precision/recall trade-off at the nearest curve point.
+    Accuracy numbers come from the development split, never the holdout."""
+    import os
+
+    from . import config
+
+    path = os.path.join(config.MODEL_DIR, "metrics.json")
+    curve = []
+    if os.path.exists(path):
+        with open(path) as fh:
+            curve = json.load(fh).get("dev_threshold_curve", [])
+    if not curve:
+        raise HTTPException(503, "threshold curve unavailable; retrain the model")
+    point = min(curve, key=lambda c: abs(c["threshold"] - threshold))
+    row = db.execute(
+        text(
+            """
+            SELECT count(*) AS n, COALESCE(sum(c.charge_amount), 0)::float AS charges
+            FROM predictions pr JOIN claims c ON c.id = pr.claim_id
+            WHERE c.status = 'pending' AND pr.risk_score >= :t
+            """
+        ),
+        {"t": point["threshold"]},
+    ).one()
+    pending = db.execute(text("SELECT count(*) FROM claims WHERE status = 'pending'")).scalar() or 0
+    return {
+        "applied_threshold": point["threshold"],
+        "open_queue": {
+            "flagged": row.n, "pending_total": pending,
+            "flagged_share": round(row.n / pending, 4) if pending else 0,
+            "billed_charges": row.charges,
+        },
+        "development_split": point,
+        "basis": "development split (seed-42 temporal); holdout metrics are reported separately and not used for threshold choice",
+    }
+
+
 @router.get("/predictions/high-risk")
 def high_risk(
     limit: int = Query(20, ge=1, le=100),

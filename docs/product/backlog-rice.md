@@ -11,6 +11,7 @@ Confidence reflects evidence quality. Effort in person-weeks.
 | Worklist: save filter sets as named queues | 140 | 2 | 80% | 2 | 112 | Shipped 2026-12-03 (v1.2.0) |
 | CSV export from explorer | 130 | 1 | 90% | 0.5 | 234 | Shipped 2026-12-01 (v1.1.0) |
 | Payer scorecard drill-down page | 120 | 2 | 70% | 2.5 | 67 | Shipped 2026-12-03 (v1.3.0) |
+| Threshold tuner for risk model | 60 | 1 | 60% | 1.5 | 24 | Shipped 2026-12-05 (v1.4.0) |
 
 ## Shipped in v1.0 (highest RICE first)
 
@@ -29,7 +30,6 @@ Confidence reflects evidence quality. Effort in person-weeks.
 | # | Item | Reach | Impact | Confidence | Effort | RICE | Rationale |
 |---|---|---|---|---|---|---|---|
 | 4 | Appeal-letter draft assistant | 80 | 2 | 40% | 4 | 16 | High value but needs careful guardrails |
-| 5 | Threshold tuner for risk model | 60 | 1 | 60% | 1.5 | 24 | Ops teams trade precision/recall differently |
 | 6 | SSO + RBAC | 180 | 2 | 80% | 5 | 58 | Required for any real deployment |
 | 7 | Scheduled email digests | 100 | 1 | 60% | 2 | 30 | Engagement play; watch WAU first |
 | 8 | Real claims ingestion (837P) | 180 | 3 | 20% | 13 | 8 | Strategic but heavy; revisit after pilot |

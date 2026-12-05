@@ -10,6 +10,8 @@ export default function RiskPage() {
   const [retro, setRetro] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [tune, setTune] = useState<number>(0.25);
+  const [tuned, setTuned] = useState<any>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -25,6 +27,13 @@ export default function RiskPage() {
   }, []);
 
   useEffect(load, [load]);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      api.predictionThreshold(tune).then(setTuned).catch(() => setTuned(null));
+    }, 150);
+    return () => clearTimeout(id);
+  }, [tune]);
 
   if (loading) return <Loading label="Loading risk predictions..." />;
   if (error) return <ErrorState message={error} onRetry={load} />;
@@ -113,6 +122,50 @@ export default function RiskPage() {
           />
         </Card>
       </div>
+
+      <Card
+        title="Threshold tuner: review workload vs. catch rate"
+        subtitle="Pick the risk cutoff for flagging claims. Workload is live on pending claims; precision/recall come from the development split only (not the holdout, which is never used to choose thresholds)."
+      >
+        <div className="field" style={{ maxWidth: 520 }}>
+          <label>Flag pending claims with risk score at or above {tune.toFixed(3)}</label>
+          <input
+            type="range" min={0.05} max={0.6} step={0.025} value={tune}
+            onChange={(e) => setTune(Number(e.target.value))}
+            aria-label="Risk threshold"
+          />
+        </div>
+        {tuned ? (
+          <div className="kpi-grid" style={{ marginTop: 12 }}>
+            <KpiCard
+              label="Open claims flagged"
+              value={`${tuned.open_queue.flagged.toLocaleString()} of ${tuned.open_queue.pending_total.toLocaleString()}`}
+              sub={`${fmtPct(tuned.open_queue.flagged_share)} of the pending queue`}
+            />
+            <KpiCard
+              label="Billed charges flagged"
+              value={fmtMoney(tuned.open_queue.billed_charges)}
+              sub="billed amount on pending claims, not collectible revenue"
+            />
+            <KpiCard
+              label="Precision / recall (dev split)"
+              value={`${fmtPct(tuned.development_split.precision, 0)} / ${fmtPct(tuned.development_split.recall, 0)}`}
+              sub={`F1 ${fmtPct(tuned.development_split.f1, 0)} · ${fmtPct(tuned.development_split.flagged_share)} of dev claims flagged`}
+            />
+            <KpiCard
+              label="Model default threshold"
+              value={`${m.threshold}`}
+              sub={tuned.applied_threshold === m.threshold ? "currently selected" : `selected: ${tuned.applied_threshold}`}
+            />
+          </div>
+        ) : (
+          <p className="footnote">Loading threshold view...</p>
+        )}
+        <p className="footnote">
+          Moving the slider changes only this view; it does not retrain the model, change stored scores or bands, or make
+          any coverage decision. Synthetic data.
+        </p>
+      </Card>
 
       <Card
         title="Actionable open queue"

@@ -92,6 +92,7 @@ export const api = {
   payerScorecard: () => request<any>("/payers/scorecard"),
   payerDetail: (id: number) => request<any>(`/payers/${id}`),
   predictionsSummary: () => request<any>("/predictions/summary"),
+  predictionThreshold: (t: number) => request<any>(`/predictions/threshold?threshold=${t}`),
   highRisk: (limit = 20, scope: "open" | "history" = "open") =>
     request<any>(`/predictions/high-risk?limit=${limit}&scope=${scope}`),
   simulate: (reductions: Record<string, number>) =>
