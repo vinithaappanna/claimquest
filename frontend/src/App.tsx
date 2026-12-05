@@ -6,6 +6,7 @@ import DashboardPage from "./pages/Dashboard";
 import ClaimsExplorerPage from "./pages/ClaimsExplorer";
 import ClaimDetailPage from "./pages/ClaimDetail";
 import DenialsPage from "./pages/Denials";
+import DigestPage from "./pages/Digest";
 import PayersPage from "./pages/Payers";
 import RiskPage from "./pages/Risk";
 import SimulatorPage from "./pages/Simulator";
@@ -18,6 +19,7 @@ const NAV = [
   { to: "/claims", label: "Claims Explorer", icon: "☰" },
   { to: "/denials", label: "Denial Analytics", icon: "◔" },
   { to: "/payers", label: "Payer Scorecard", icon: "▤" },
+  { to: "/digest", label: "Digest Preview", icon: "✉" },
   { to: "/risk", label: "Risk Predictions", icon: "◮" },
   { to: "/simulator", label: "What-If Simulator", icon: "⚙" },
   { to: "/assistant", label: "AI Assistant", icon: "✦" },
@@ -70,6 +72,7 @@ export default function App() {
         <Route path="/claims" element={<ClaimsExplorerPage />} />
         <Route path="/claims/:claimNumber" element={<ClaimDetailPage />} />
         <Route path="/denials" element={<DenialsPage />} />
+        <Route path="/digest" element={<DigestPage />} />
         <Route path="/payers" element={<PayersPage />} />
         <Route path="/risk" element={<RiskPage />} />
         <Route path="/simulator" element={<SimulatorPage />} />

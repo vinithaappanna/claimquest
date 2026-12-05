@@ -48,7 +48,7 @@
 ## Non-functional requirements
 - NFR-1 One-command local run via Docker Compose.
 - NFR-2 52k-claim seed in < 60s on a laptop; API p95 < 500ms on seeded data.
-- NFR-3 46 automated tests (unit + integration) green in CI on every push.
+- NFR-3 50 automated tests (unit + integration) green in CI on every push.
 - NFR-4 No secrets in the repository; no real patient data anywhere.
 - NFR-5 UI remains usable at 360px width.
 

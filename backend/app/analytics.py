@@ -428,3 +428,88 @@ def payer_detail(db: Session, payer_id: int) -> dict | None:
             {"category": r.category, "claims": r.claims, "denied": r.denied} for r in categories
         ],
     }
+
+
+def digest_preview(db: Session) -> dict:
+    """In-app digest preview built from the last two service months in the data
+    (the latest month can be partial; data_through says where claims end).
+
+    Nothing is emailed or scheduled. Denial rate = denied / decided (paid +
+    denied) claims. Money is billed charges on pending claims, not collectible.
+    """
+    months = db.execute(
+        text(
+            """
+            SELECT to_char(date_trunc('month', service_date), 'YYYY-MM') AS m,
+                   count(*) AS claims,
+                   count(*) FILTER (WHERE status = 'denied') AS denied,
+                   count(*) FILTER (WHERE status <> 'pending') AS decided
+            FROM claims GROUP BY 1 ORDER BY 1 DESC LIMIT 2
+            """
+        )
+    ).all()
+    if not months:
+        return {"available": False}
+    cur = months[0]
+    prev = months[1] if len(months) > 1 else None
+
+    def rate(r):
+        return round(r.denied / r.decided, 4) if r and r.decided else None
+
+    cur_rate, prev_rate = rate(cur), rate(prev)
+    worst = db.execute(
+        text(
+            """
+            SELECT p.name, count(*) FILTER (WHERE c.status='denied')::float
+                   / NULLIF(count(*) FILTER (WHERE c.status<>'pending'), 0) AS r,
+                   count(*) FILTER (WHERE c.status<>'pending') AS decided
+            FROM claims c JOIN payers p ON p.id = c.payer_id
+            WHERE to_char(date_trunc('month', c.service_date), 'YYYY-MM') = :m
+            GROUP BY p.name HAVING count(*) FILTER (WHERE c.status<>'pending') >= 30
+            ORDER BY r DESC NULLS LAST LIMIT 1
+            """
+        ),
+        {"m": cur.m},
+    ).first()
+    reason = db.execute(
+        text(
+            """
+            SELECT dr.description, count(*) AS n
+            FROM claims c JOIN denial_reasons dr ON dr.id = c.denial_reason_id
+            WHERE c.status='denied'
+              AND to_char(date_trunc('month', c.service_date), 'YYYY-MM') = :m
+            GROUP BY dr.description ORDER BY n DESC, dr.description LIMIT 1
+            """
+        ),
+        {"m": cur.m},
+    ).first()
+    data_through = db.execute(text("SELECT max(service_date) FROM claims")).scalar()
+    queue = db.execute(
+        text(
+            """
+            SELECT count(*) AS n, COALESCE(sum(c.charge_amount), 0)::float AS charges
+            FROM predictions pr JOIN claims c ON c.id = pr.claim_id
+            WHERE c.status='pending' AND pr.risk_band='high'
+            """
+        )
+    ).one()
+    change = round(cur_rate - prev_rate, 4) if cur_rate is not None and prev_rate is not None else None
+    lines = [f"{cur.m}: {cur.claims:,} claims, denial rate {cur_rate:.1%}" if cur_rate is not None
+             else f"{cur.m}: {cur.claims:,} claims, no decided claims yet"]
+    if change is not None:
+        lines[0] += f" ({change * 100:+.1f} pts vs {prev.m})"
+    if worst and worst.r is not None:
+        lines.append(f"Highest denial rate this month: {worst.name} at {worst.r:.1%} ({worst.decided:,} decided claims)")
+    if reason:
+        lines.append(f"Top denial reason this month: {reason.description} ({reason.n:,} claims)")
+    lines.append(f"Open queue: {queue.n:,} high-risk pending claims, ${queue.charges:,.0f} billed (not collectible revenue)")
+    return {
+        "available": True, "data_through": data_through.isoformat(), "month": cur.m, "prev_month": prev.m if prev else None,
+        "claims": cur.claims, "denial_rate": cur_rate, "prev_denial_rate": prev_rate,
+        "denial_rate_change": change,
+        "worst_payer": {"payer": worst.name, "denial_rate": round(worst.r, 4), "decided": worst.decided} if worst and worst.r is not None else None,
+        "top_reason": {"reason": reason.description, "denied": reason.n} if reason else None,
+        "open_queue": {"high_risk_pending": queue.n, "billed_charges": queue.charges},
+        "summary_lines": lines,
+        "delivery": "preview only: nothing is emailed or scheduled",
+    }

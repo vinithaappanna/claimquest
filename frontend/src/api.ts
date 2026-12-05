@@ -88,6 +88,7 @@ export const api = {
     request<any>("/worklists", { method: "POST", body: JSON.stringify({ name, filters }) }),
   deleteWorklist: (id: number) => request<any>(`/worklists/${id}`, { method: "DELETE" }),
   claimDetail: (claimNumber: string) => request<any>(`/claims/${encodeURIComponent(claimNumber)}`),
+  digestPreview: () => request<any>("/digest/preview"),
   denialsSummary: () => request<any>("/denials/summary"),
   payerScorecard: () => request<any>("/payers/scorecard"),
   payerDetail: (id: number) => request<any>(`/payers/${id}`),

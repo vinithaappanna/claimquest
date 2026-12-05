@@ -359,6 +359,11 @@ def payer_detail(payer_id: int, db: Session = Depends(get_db), _: str = Depends(
     return detail
 
 
+@router.get("/digest/preview")
+def digest_preview(db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+    return analytics.digest_preview(db)
+
+
 @router.get("/denials/summary")
 def denials_summary(db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
     return {

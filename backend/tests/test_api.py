@@ -327,3 +327,35 @@ def test_dev_curve_does_not_alter_holdout_headline(client, auth_headers):
     m = client.get("/api/predictions/summary", headers=auth_headers).json()["metrics"]
     assert m["independent_holdout"]["seed"] == 90210
     assert "dev_threshold_curve" not in m["independent_holdout"]
+
+
+def test_digest_preview_consistent_with_data(client, auth_headers):
+    d = client.get("/api/digest/preview", headers=auth_headers).json()
+    assert d["available"] is True
+    assert "nothing is emailed" in d["delivery"]
+    assert d["month"] > d["prev_month"]
+    assert d["data_through"].startswith(d["month"])
+    assert 0 <= d["denial_rate"] <= 1
+    assert abs(d["denial_rate_change"] - round(d["denial_rate"] - d["prev_denial_rate"], 4)) < 1e-9
+    assert len(d["summary_lines"]) >= 3
+
+
+def test_digest_open_queue_matches_summary(client, auth_headers):
+    d = client.get("/api/digest/preview", headers=auth_headers).json()
+    s = client.get("/api/predictions/summary", headers=auth_headers).json()
+    assert d["open_queue"]["high_risk_pending"] == s["open_high_risk"]["count"]
+    assert abs(d["open_queue"]["billed_charges"] - s["open_high_risk"]["charges_at_risk"]) < 0.01
+
+
+def test_digest_claims_match_explorer(client, auth_headers):
+    d = client.get("/api/digest/preview", headers=auth_headers).json()
+    m = d["month"]
+    import calendar
+    y, mo = map(int, m.split("-"))
+    last = calendar.monthrange(y, mo)[1]
+    total = client.get(f"/api/claims?from={m}-01&to={m}-{last:02d}&page_size=1", headers=auth_headers).json()["total"]
+    assert d["claims"] == total
+
+
+def test_digest_requires_auth(client):
+    assert client.get("/api/digest/preview").status_code == 401

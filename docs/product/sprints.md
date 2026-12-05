@@ -29,6 +29,16 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.5.0 - 2026-12-05 (digest preview)
+- Digest Preview page: what a periodic claims digest would say, built from the
+  last two service months in the data (denial rate and change in points,
+  highest-denial payer with a 30-decided-claim floor, top denial reason, open
+  high-risk queue with billed dollars). Preview only: nothing is emailed or
+  scheduled, and the page says so. Shows the data-through date because the
+  latest month is partial. API: GET /api/digest/preview. 4 new tests (50
+  total), including agreement with the explorer's month count and the
+  Risk page open queue.
+
 ### v1.4.0 - 2026-12-05 (fourth improvement round)
 - Threshold tuner on the Risk page: a slider picks the risk cutoff and shows,
   live, how many pending claims and how many billed dollars would be flagged,
