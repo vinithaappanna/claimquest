@@ -22,6 +22,10 @@ DATABASE_URL = _get(
 DEMO_USERNAME = _get("CLAIMQUEST_DEMO_USERNAME", "demo")
 DEMO_PASSWORD = _get("CLAIMQUEST_DEMO_PASSWORD", "claimquest-demo")
 
+# Second demo account with the read-only "viewer" role (demo-grade RBAC).
+VIEWER_USERNAME = _get("CLAIMQUEST_VIEWER_USERNAME", "viewer")
+VIEWER_PASSWORD = _get("CLAIMQUEST_VIEWER_PASSWORD", "claimquest-viewer")
+
 # Token signing secret. A weak default keeps local dev zero-config; override for real use.
 SECRET_KEY = _get("CLAIMQUEST_SECRET_KEY", "change-me-in-production")
 TOKEN_TTL_SECONDS = int(_get("CLAIMQUEST_TOKEN_TTL_SECONDS", str(12 * 3600)))

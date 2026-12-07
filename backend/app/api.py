@@ -46,14 +46,15 @@ def health():
 
 @router.post("/auth/login")
 def login(body: LoginRequest):
-    if not auth.check_credentials(body.username, body.password):
+    role = auth.check_credentials(body.username, body.password)
+    if role is None:
         raise HTTPException(401, "Invalid username or password")
-    return {"token": auth.issue_token(body.username), "user": {"username": body.username}}
+    return {"token": auth.issue_token(body.username, role), "user": {"username": body.username, "role": role}}
 
 
 @router.get("/auth/me")
-def me(user: str = Depends(auth.require_user)):
-    return {"username": user}
+def me(user: str = Depends(auth.require_user), role: str = Depends(auth.current_role)):
+    return {"username": user, "role": role}
 
 
 @router.get("/meta/filters")
@@ -186,7 +187,7 @@ def export_claims(
     to_d: date | None = Query(None, alias="to"),
     min_risk: float | None = Query(None, ge=0, le=1),
     db: Session = Depends(get_db),
-    _: str = Depends(auth.require_user),
+    _: str = Depends(auth.require_analyst),
 ):
     """CSV export of the current explorer filter set. Capped at 10,000 rows
     (documented in the UI); the cap keeps exports fast and files manageable."""
@@ -281,7 +282,7 @@ def list_worklists(db: Session = Depends(get_db), _: str = Depends(auth.require_
 
 
 @router.post("/worklists", status_code=201)
-def create_worklist(body: WorklistIn, db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+def create_worklist(body: WorklistIn, db: Session = Depends(get_db), _: str = Depends(auth.require_analyst)):
     unknown = set(body.filters) - WORKLIST_FILTER_KEYS
     if unknown:
         raise HTTPException(400, f"unknown filter keys: {sorted(unknown)}")
@@ -299,7 +300,7 @@ def create_worklist(body: WorklistIn, db: Session = Depends(get_db), _: str = De
 
 
 @router.delete("/worklists/{worklist_id}", status_code=204)
-def delete_worklist(worklist_id: int, db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+def delete_worklist(worklist_id: int, db: Session = Depends(get_db), _: str = Depends(auth.require_analyst)):
     res = db.execute(text("DELETE FROM worklists WHERE id = :i"), {"i": worklist_id})
     db.commit()
     if res.rowcount == 0:

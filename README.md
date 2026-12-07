@@ -43,14 +43,14 @@ docker compose up --build
 First start migrates, seeds 52,000 synthetic claims (about a minute), trains
 the model and scores every claim. Set `SEED_ON_START=false` to skip seeding.
 
-**Demo credentials:** `demo` / `claimquest-demo` (sample credentials for local
+**Demo credentials:** `demo` / `claimquest-demo` (analyst, full access) and `viewer` / `claimquest-viewer` (read-only: no worklist changes, no CSV export) (sample credentials for local
 demo; override via `CLAIMQUEST_DEMO_USERNAME` / `CLAIMQUEST_DEMO_PASSWORD`).
 
 ## Verification status (read with the setup instructions)
 
 - **Verified end-to-end:** the clean native setup below - fresh Python venv, fresh
   PostgreSQL database, documented commands only (init_db, seed with 17 quality
-  gates, train, 50 pytest tests passing), fresh `npm ci` + production build, and
+  gates, train, 56 pytest tests passing), fresh `npm ci` + production build, and
   live smoke tests of every endpoint (auth 401/200, filters, simulator
   validation, assistant fallback).
 - **Verified end-to-end in CI:** `docker compose up --build`. The
@@ -84,7 +84,7 @@ npm run dev                        # UI on :5173 (proxies /api to :8000)
 ## Tests and quality gates
 
 ```bash
-cd backend && python -m pytest -q   # 50 tests: generator, quality gates, API, ML
+cd backend && python -m pytest -q   # 56 tests: generator, quality gates, API, ML
 ```
 
 The 17 data-quality gates (volume, referential integrity, status/reason

@@ -27,7 +27,7 @@ const NAV = [
 ];
 
 function Shell({ children }: { children: React.ReactNode }) {
-  const { user, logout } = useAuth();
+  const { user, role, logout } = useAuth();
   return (
     <div className="layout">
       <aside className="sidebar">
@@ -44,7 +44,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <div className="sidebar-foot">
-          Signed in as <strong>{user}</strong>
+          Signed in as <strong>{user}</strong>{role && <span className="role-chip"> ({role === "viewer" ? "read-only viewer" : role})</span>}
           <button className="btn btn-secondary" onClick={logout}>
             Sign out
           </button>

@@ -71,8 +71,8 @@ export async function exportClaimsCsv(
 
 export const api = {
   login: (username: string, password: string) =>
-    request<{ token: string }>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
-  me: () => request<{ username: string }>("/auth/me"),
+    request<{ token: string; user: { username: string; role: string } }>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
+  me: () => request<{ username: string; role: string }>("/auth/me"),
   filters: () => request<any>("/meta/filters"),
   dashboardSummary: (from?: string, to?: string) =>
     request<any>(`/dashboard/summary${from && to ? `?from=${from}&to=${to}` : ""}`),

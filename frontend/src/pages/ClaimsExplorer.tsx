@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, exportClaimsCsv } from "../api";
+import { useAuth } from "../auth";
 import { Badge, Card, EmptyState, ErrorState, Loading, fmtMoney, riskTone, statusTone } from "../components/ui";
 
 export default function ClaimsExplorerPage() {
+  const { role } = useAuth();
+  const canWrite = role === "analyst";
   const [searchParams, setSearchParams] = useSearchParams();
   const [meta, setMeta] = useState<any>(null);
   const [data, setData] = useState<any>(null);
@@ -145,7 +148,9 @@ export default function ClaimsExplorerPage() {
               ))}
             </select>
           </div>
-          {savingList ? (
+          {!canWrite ? (
+            <span className="footnote">Viewer role: read-only (saving worklists and CSV export need the analyst role).</span>
+          ) : savingList ? (
             <div className="field" style={{ minWidth: 280 }}>
               <label>Name this worklist</label>
               <div style={{ display: "flex", gap: 6 }}>
@@ -230,8 +235,8 @@ export default function ClaimsExplorerPage() {
           </button>
           <button
             className="btn btn-secondary"
-            disabled={exporting}
-            title="Download the current filter set as CSV (up to 10,000 rows)"
+            disabled={exporting || !canWrite}
+            title={canWrite ? "Download the current filter set as CSV (up to 10,000 rows)" : "CSV export needs the analyst role"}
             onClick={async () => {
               setExporting(true);
               setNotice(null);

@@ -11,7 +11,7 @@ defaults for a synthetic demonstration, exposed in the UI wherever they apply.
 | A3 | Denial reduction applies linearly | — | Simulator | Reductions scale the current 24-month baseline; ignores saturation and interaction effects |
 | A4 | Synthetic usage telemetry | — | Product Insights | 180 fictional users at 8 fictional accounts; adoption curves are generated, not measured |
 | A5 | Risk threshold | tuned on validation month | Risk Predictions | F1-optimal threshold on a validation slice; operational teams might prefer higher recall |
-| A6 | Demo authentication | single demo user | Whole app | Demo-grade; production would need SSO, RBAC and audit logging (see roadmap Q3) |
+| A6 | Demo authentication | two fixed demo users (analyst, read-only viewer) | Whole app | Demo-grade; production would need SSO, RBAC and audit logging (see roadmap Q3) |
 
 ## Data-generation design (frozen)
 

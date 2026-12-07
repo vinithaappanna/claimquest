@@ -29,6 +29,21 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.6.0 - 2026-12-07 (demo-grade roles)
+- Two roles: `analyst` (demo account, full access) and `viewer` (new read-only
+  demo account). Viewers can read every page but get 403 on worklist create or
+  delete and on CSV export; the Explorer disables those controls and says why.
+  Role travels in the signed token; tokens without a role get viewer
+  (least privilege). The /auth/me and login responses report the role.
+- Fix found while probing auth: a validly signed token whose payload was not
+  JSON or not an object raised a 500; it now returns 401. Credential
+  comparison now covers both accounts without short-circuiting.
+- 6 new tests (56 total): role reporting, cross-account credentials,
+  viewer read vs write, analyst export still works, forged role claim
+  rejected, role-less token, malformed signed payload.
+- Still demo-grade: two fixed accounts from env vars, no SSO/OIDC, no audit
+  log, no per-user data scoping. Backlog #6 stays open for those.
+
 ### v1.5.0 - 2026-12-05 (digest preview)
 - Digest Preview page: what a periodic claims digest would say, built from the
   last two service months in the data (denial rate and change in points,

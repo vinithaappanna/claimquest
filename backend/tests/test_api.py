@@ -1,5 +1,6 @@
 """API integration tests against the seeded, trained test database."""
 import csv
+import pytest
 import io
 
 
@@ -359,3 +360,68 @@ def test_digest_claims_match_explorer(client, auth_headers):
 
 def test_digest_requires_auth(client):
     assert client.get("/api/digest/preview").status_code == 401
+
+
+@pytest.fixture()
+def viewer_headers(client):
+    res = client.post("/api/auth/login", json={"username": "viewer", "password": "claimquest-viewer"})
+    assert res.status_code == 200, res.text
+    assert res.json()["user"]["role"] == "viewer"
+    return {"Authorization": f"Bearer {res.json()['token']}"}
+
+
+def test_login_reports_roles(client):
+    res = client.post("/api/auth/login", json={"username": "demo", "password": "claimquest-demo"}).json()
+    assert res["user"]["role"] == "analyst"
+    assert client.post("/api/auth/login", json={"username": "viewer", "password": "wrong"}).status_code == 401
+    # Credentials are not interchangeable across accounts.
+    assert client.post("/api/auth/login", json={"username": "viewer", "password": "claimquest-demo"}).status_code == 401
+
+
+def test_me_returns_role(client, auth_headers, viewer_headers):
+    assert client.get("/api/auth/me", headers=auth_headers).json()["role"] == "analyst"
+    assert client.get("/api/auth/me", headers=viewer_headers).json() == {"username": "viewer", "role": "viewer"}
+
+
+def test_viewer_can_read_but_not_write(client, viewer_headers, auth_headers):
+    assert client.get("/api/claims?page_size=1", headers=viewer_headers).status_code == 200
+    assert client.get("/api/worklists", headers=viewer_headers).status_code == 200
+    assert client.get("/api/payers/scorecard", headers=viewer_headers).status_code == 200
+    res = client.post("/api/worklists", json={"name": "viewer-try", "filters": {}}, headers=viewer_headers)
+    assert res.status_code == 403
+    # Nothing was created.
+    names = [w["name"] for w in client.get("/api/worklists", headers=auth_headers).json()["items"]]
+    assert "viewer-try" not in names
+    assert client.delete("/api/worklists/1", headers=viewer_headers).status_code == 403
+    assert client.get("/api/claims/export", headers=viewer_headers).status_code == 403
+
+
+def test_analyst_can_still_export(client, auth_headers):
+    assert client.get("/api/claims/export?status=pending", headers=auth_headers).status_code == 200
+
+
+def test_tampered_or_roleless_tokens(client):
+    import base64, json
+    from app import auth
+    # Forged role claim with a bad signature is rejected.
+    good = auth.issue_token("viewer", "viewer")
+    payload_b64, sig = good.split(".")
+    forged = json.loads(base64.urlsafe_b64decode(payload_b64 + "=="))
+    forged["role"] = "analyst"
+    fb = base64.urlsafe_b64encode(json.dumps(forged).encode()).decode().rstrip("=")
+    res = client.get("/api/auth/me", headers={"Authorization": f"Bearer {fb}.{sig}"})
+    assert res.status_code == 401
+    # A validly signed token without a role gets least privilege.
+    legacy = {"sub": "old", "iat": 0, "exp": 9999999999}
+    lb = base64.urlsafe_b64encode(json.dumps(legacy).encode()).decode().rstrip("=")
+    tok = f"{lb}.{auth._sign(lb)}"
+    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {tok}"}).json()
+    assert me["role"] == "viewer"
+    assert client.post("/api/worklists", json={"name": "x", "filters": {}}, headers={"Authorization": f"Bearer {tok}"}).status_code == 403
+
+
+def test_malformed_signed_payload_is_401_not_500(client):
+    from app import auth
+    junk = "bm90LWpzb24"  # base64 of "not-json"
+    res = client.get("/api/auth/me", headers={"Authorization": f"Bearer {junk}.{auth._sign(junk)}"})
+    assert res.status_code == 401
