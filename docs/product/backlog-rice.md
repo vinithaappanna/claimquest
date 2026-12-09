@@ -30,7 +30,7 @@ Confidence reflects evidence quality. Effort in person-weeks.
 | # | Item | Reach | Impact | Confidence | Effort | RICE | Rationale |
 |---|---|---|---|---|---|---|---|
 | 4 | Appeal-letter draft assistant | 80 | 2 | 40% | 4 | 16 | High value but needs careful guardrails |
-| 6 | SSO + RBAC | 180 | 2 | 80% | 5 | 58 | Demo-grade roles (analyst, viewer) shipped 2026-12-07 (v1.6.0); SSO/OIDC and audit log still open |
+| 6 | SSO + RBAC | 180 | 2 | 80% | 5 | 58 | Demo-grade roles (analyst, viewer) shipped 2026-12-07 (v1.6.0); audit log of write actions shipped 2026-12-09 (v1.7.0); SSO/OIDC still open |
 | 7 | Scheduled email digests | 100 | 1 | 60% | 2 | 30 | In-app preview shipped 2026-12-05 (v1.5.0); real email delivery not built |
 | 8 | Real claims ingestion (837P) | 180 | 3 | 20% | 13 | 8 | Strategic but heavy; revisit after pilot |
 

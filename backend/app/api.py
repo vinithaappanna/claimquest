@@ -187,7 +187,7 @@ def export_claims(
     to_d: date | None = Query(None, alias="to"),
     min_risk: float | None = Query(None, ge=0, le=1),
     db: Session = Depends(get_db),
-    _: str = Depends(auth.require_analyst),
+    actor: str = Depends(auth.require_analyst),
 ):
     """CSV export of the current explorer filter set. Capped at 10,000 rows
     (documented in the UI); the cap keeps exports fast and files manageable."""
@@ -209,6 +209,13 @@ def export_claims(
         ),
         {**params, "cap": EXPORT_ROW_CAP},
     ).all()
+
+    applied = {k: v for k, v in {
+        "search": search, "status": status, "payer_id": payer_id, "category": category,
+        "from": from_d.isoformat() if from_d else None, "to": to_d.isoformat() if to_d else None,
+        "min_risk": min_risk,
+    }.items() if v not in (None, "")}
+    _audit(db, actor, "claims.export", {"filters": applied, "rows": len(rows), "capped": len(rows) >= EXPORT_ROW_CAP})
 
     def generate():
         buf = io.StringIO()
@@ -239,6 +246,15 @@ def export_claims(
             "X-Export-Capped": "true" if len(rows) >= EXPORT_ROW_CAP else "false",
         },
     )
+
+
+def _audit(db: Session, actor: str, action: str, detail: dict) -> None:
+    """Append one audit row. Only analysts reach write routes, so role is analyst."""
+    db.execute(
+        text("INSERT INTO audit_log (actor, role, action, detail) VALUES (:a, 'analyst', :act, CAST(:d AS jsonb))"),
+        {"a": actor, "act": action, "d": json.dumps(detail)},
+    )
+    db.commit()
 
 
 WORKLIST_FILTER_KEYS = {"search", "status", "payer_id", "category", "from", "to", "min_risk"}
@@ -282,7 +298,7 @@ def list_worklists(db: Session = Depends(get_db), _: str = Depends(auth.require_
 
 
 @router.post("/worklists", status_code=201)
-def create_worklist(body: WorklistIn, db: Session = Depends(get_db), _: str = Depends(auth.require_analyst)):
+def create_worklist(body: WorklistIn, db: Session = Depends(get_db), actor: str = Depends(auth.require_analyst)):
     unknown = set(body.filters) - WORKLIST_FILTER_KEYS
     if unknown:
         raise HTTPException(400, f"unknown filter keys: {sorted(unknown)}")
@@ -296,15 +312,40 @@ def create_worklist(body: WorklistIn, db: Session = Depends(get_db), _: str = De
         {"n": name, "f": json.dumps(body.filters)},
     ).one()
     db.commit()
+    _audit(db, actor, "worklist.create", {"worklist_id": row.id, "name": name, "filters": body.filters})
     return {"id": row.id, "name": name, "filters": body.filters, "created_at": row.created_at.isoformat()}
 
 
 @router.delete("/worklists/{worklist_id}", status_code=204)
-def delete_worklist(worklist_id: int, db: Session = Depends(get_db), _: str = Depends(auth.require_analyst)):
+def delete_worklist(worklist_id: int, db: Session = Depends(get_db), actor: str = Depends(auth.require_analyst)):
+    old = db.execute(text("SELECT name FROM worklists WHERE id = :i"), {"i": worklist_id}).first()
     res = db.execute(text("DELETE FROM worklists WHERE id = :i"), {"i": worklist_id})
     db.commit()
     if res.rowcount == 0:
         raise HTTPException(404, "worklist not found")
+    _audit(db, actor, "worklist.delete", {"worklist_id": worklist_id, "name": old.name if old else None})
+
+
+@router.get("/audit")
+def audit_log(
+    limit: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    _: str = Depends(auth.require_analyst),
+):
+    """Most recent audit entries, newest first. Analyst role only."""
+    rows = db.execute(
+        text("SELECT id, at, actor, role, action, detail FROM audit_log ORDER BY id DESC LIMIT :n"),
+        {"n": limit},
+    ).all()
+    total = db.execute(text("SELECT count(*) FROM audit_log")).scalar()
+    return {
+        "total": total,
+        "items": [
+            {"id": r.id, "at": r.at.isoformat(), "actor": r.actor, "role": r.role,
+             "action": r.action, "detail": dict(r.detail)}
+            for r in rows
+        ],
+    }
 
 
 @router.get("/claims/{claim_number}")

@@ -29,6 +29,19 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.7.0 - 2026-12-09 (audit log)
+- Audit log: worklist create/delete and CSV exports are recorded (who, role,
+  action, filters and row counts; never claim rows or member data) in a new
+  `audit_log` table (migration 003). Analyst-only GET /api/audit and an Audit
+  Log page (hidden from viewers, 403 by API). Only successful actions are
+  logged: validation failures, 404s and viewer 403s leave no entry.
+- Tidied the sidebar role label ("viewer (viewer)" -> one label).
+- 3 new tests (59 total): create/export/delete entries in order with the
+  right filters and counts; failed and denied actions leave no entry; access
+  control and no claim rows in details.
+- Still demo-grade: not tamper-proof, no retention policy, no read logging,
+  no SSO. Not a compliance record.
+
 ### v1.6.0 - 2026-12-07 (demo-grade roles)
 - Two roles: `analyst` (demo account, full access) and `viewer` (new read-only
   demo account). Viewers can read every page but get 403 on worklist create or

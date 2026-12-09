@@ -6,6 +6,7 @@ import DashboardPage from "./pages/Dashboard";
 import ClaimsExplorerPage from "./pages/ClaimsExplorer";
 import ClaimDetailPage from "./pages/ClaimDetail";
 import DenialsPage from "./pages/Denials";
+import AuditPage from "./pages/Audit";
 import DigestPage from "./pages/Digest";
 import PayersPage from "./pages/Payers";
 import RiskPage from "./pages/Risk";
@@ -42,9 +43,15 @@ function Shell({ children }: { children: React.ReactNode }) {
               {n.label}
             </NavLink>
           ))}
+          {role === "analyst" && (
+            <NavLink to="/audit" className={({ isActive }) => (isActive ? "active" : "")}>
+              <span className="nav-icon">☷</span>
+              Audit Log
+            </NavLink>
+          )}
         </nav>
         <div className="sidebar-foot">
-          Signed in as <strong>{user}</strong>{role && <span className="role-chip"> ({role === "viewer" ? "read-only viewer" : role})</span>}
+          Signed in as <strong>{user}</strong>{role && <span className="role-chip"> ({role})</span>}
           <button className="btn btn-secondary" onClick={logout}>
             Sign out
           </button>
@@ -56,7 +63,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  const { user, loading } = useAuth();
+  const { user, role, loading } = useAuth();
   if (loading) return <Loading label="Checking session..." />;
   if (!user)
     return (
@@ -72,6 +79,7 @@ export default function App() {
         <Route path="/claims" element={<ClaimsExplorerPage />} />
         <Route path="/claims/:claimNumber" element={<ClaimDetailPage />} />
         <Route path="/denials" element={<DenialsPage />} />
+        <Route path="/audit" element={role === "analyst" ? <AuditPage /> : <Navigate to="/" replace />} />
         <Route path="/digest" element={<DigestPage />} />
         <Route path="/payers" element={<PayersPage />} />
         <Route path="/risk" element={<RiskPage />} />

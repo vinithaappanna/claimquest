@@ -83,6 +83,7 @@ export const api = {
     ).toString();
     return request<any>(`/claims?${qs}`);
   },
+  auditLog: (limit = 50) => request<any>(`/audit?limit=${limit}`),
   worklists: () => request<any>("/worklists"),
   createWorklist: (name: string, filters: Record<string, unknown>) =>
     request<any>("/worklists", { method: "POST", body: JSON.stringify({ name, filters }) }),

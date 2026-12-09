@@ -425,3 +425,42 @@ def test_malformed_signed_payload_is_401_not_500(client):
     junk = "bm90LWpzb24"  # base64 of "not-json"
     res = client.get("/api/auth/me", headers={"Authorization": f"Bearer {junk}.{auth._sign(junk)}"})
     assert res.status_code == 401
+
+
+def _audit_rows(client, headers, limit=200):
+    return client.get(f"/api/audit?limit={limit}", headers=headers).json()
+
+
+def test_audit_records_worklist_and_export(client, auth_headers):
+    before = _audit_rows(client, auth_headers)["total"]
+    wl = client.post("/api/worklists", json={"name": "Audit probe", "filters": {"status": "denied"}}, headers=auth_headers).json()
+    client.get("/api/claims/export?status=pending&min_risk=0.35", headers=auth_headers)
+    client.delete(f"/api/worklists/{wl['id']}", headers=auth_headers)
+    body = _audit_rows(client, auth_headers)
+    assert body["total"] == before + 3
+    newest = body["items"][:3]  # newest first: delete, export, create
+    assert [a["action"] for a in newest] == ["worklist.delete", "claims.export", "worklist.create"]
+    assert all(a["actor"] == "demo" and a["role"] == "analyst" for a in newest)
+    exp = newest[1]["detail"]
+    assert exp["filters"] == {"status": "pending", "min_risk": 0.35}
+    assert exp["rows"] >= 0 and exp["capped"] is False
+    assert newest[2]["detail"]["filters"] == {"status": "denied"}
+    assert newest[0]["detail"]["name"] == "Audit probe"
+
+
+def test_audit_excludes_failed_and_denied_actions(client, auth_headers, viewer_headers):
+    before = _audit_rows(client, auth_headers)["total"]
+    client.post("/api/worklists", json={"name": "bad", "filters": {"bogus": 1}}, headers=auth_headers)  # 400
+    client.delete("/api/worklists/987654", headers=auth_headers)  # 404
+    client.post("/api/worklists", json={"name": "v", "filters": {}}, headers=viewer_headers)  # 403
+    client.get("/api/claims/export", headers=viewer_headers)  # 403
+    assert _audit_rows(client, auth_headers)["total"] == before
+
+
+def test_audit_is_analyst_only_and_never_holds_claim_rows(client, auth_headers, viewer_headers):
+    assert client.get("/api/audit").status_code == 401
+    assert client.get("/api/audit", headers=viewer_headers).status_code == 403
+    client.get("/api/claims/export?status=denied", headers=auth_headers)
+    blob = str(_audit_rows(client, auth_headers)["items"][0])
+    assert "CLM-" not in blob and "MBR" not in blob.upper().replace("MBR_", "")
+    assert client.get("/api/audit?limit=0", headers=auth_headers).status_code == 422
