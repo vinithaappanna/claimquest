@@ -1,10 +1,16 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api } from "../api";
+import { api, type AppealDraft } from "../api";
+import { useAuth } from "../auth";
 import { Badge, Card, ErrorState, Loading, fmtMoney, riskTone, statusTone } from "../components/ui";
 
 export default function ClaimDetailPage() {
   const { claimNumber } = useParams();
+  return <ClaimDetail key={claimNumber} claimNumber={claimNumber} />;
+}
+
+function ClaimDetail({ claimNumber }: { claimNumber?: string }) {
+  const { role } = useAuth();
   const [claim, setClaim] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -39,12 +45,12 @@ export default function ClaimDetailPage() {
     ["Channel", claim.submission_channel],
     ["Prior auth", claim.prior_auth_obtained === 1 ? "obtained" : claim.prior_auth_obtained === 0 ? "required, not obtained" : "not required"],
     ["Units", claim.units],
-    ["Charge", fmtMoney(claim.charge)],
-    ["Paid", fmtMoney(claim.paid)],
+    ["Billed charge (synthetic)", fmtMoney(claim.charge)],
+    ["Paid amount (synthetic)", fmtMoney(claim.paid)],
   ];
 
   return (
-    <div>
+    <div className="claim-detail">
       <div className="page-head">
         <h2>
           <Link to="/claims" style={{ color: "inherit", textDecoration: "none" }}>
@@ -54,6 +60,8 @@ export default function ClaimDetailPage() {
         </h2>
         <p>Claim detail, adjudication history and model assessment.</p>
       </div>
+
+      {role === "analyst" && claim.appeal_draft_available && <AppealDraftCard claimNumber={claim.claim_number} />}
 
       <div className="grid-2">
         <Card title="Claim summary">
@@ -82,7 +90,9 @@ export default function ClaimDetailPage() {
             </Card>
           )}
 
-          <Card title="Denial-risk assessment" subtitle={claim.model_version ? `Model ${claim.model_version}` : undefined}>
+          <Card title="Denial-risk assessment" subtitle={
+            `${claim.status === "pending" ? "Open claim" : "Retrospective score, not a work-queue item"}${claim.model_version ? ` · Model ${claim.model_version}` : ""}`
+          }>
             {claim.risk_score === null || claim.risk_score === undefined ? (
               <p style={{ fontSize: 13 }}>This claim has not been scored yet. Run model training to score it.</p>
             ) : (
@@ -122,5 +132,49 @@ export default function ClaimDetailPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+function AppealDraftCard({ claimNumber }: { claimNumber: string }) {
+  const [draft, setDraft] = useState<AppealDraft | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function preview() {
+    setLoading(true);
+    setError("");
+    try {
+      setDraft(await api.appealDraft(claimNumber));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Draft could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Card title="Appeal draft" subtitle="Documentation denials only. No coverage or care decisions.">
+      <div className="appeal-controls">
+        <span>For human review. Synthetic demo; nothing is saved or sent.</span>
+        <button type="button" className="btn btn-secondary" aria-expanded={draft !== null}
+          disabled={loading} onClick={draft ? () => setDraft(null) : preview}>
+          {loading ? "Preparing preview…" : draft ? "Hide draft" : "Preview draft"}
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {draft && (
+        <div className="appeal-review" aria-label="Appeal draft preview" role="region">
+          <div>
+            <h4>Review checklist</h4>
+            <ol>{draft.checklist.map((step) => <li key={step}>{step}</li>)}</ol>
+            <p className="footnote">Template: <span className="mono">{draft.template_version}</span></p>
+          </div>
+          <div>
+            <h4>Letter preview</h4>
+            <pre>{draft.letter}</pre>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }

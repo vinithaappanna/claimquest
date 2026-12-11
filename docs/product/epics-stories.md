@@ -23,6 +23,14 @@ most are enforced by automated tests (backend/tests/).
     >=3 events, risk score and factors (test_api.claim_detail_and_404).
   - AC: unknown claim number returns 404.
 
+- **B4** As Dana, I can preview a documentation appeal draft and verify what
+  remains to be checked before a human review.
+  - AC: only analysts can preview a deterministic letter and evidence checklist
+    on denied CQD01/CQD02 claims. No member details, medical-necessity appeals,
+    clinical or coverage conclusions, saved drafts, or submission.
+  - AC: unsigned requests return 401, viewers 403, unknown claims 404, and
+    claims outside the allowlist 409 (test_api.test_appeal_draft_*).
+
 ## Epic C: Denial analytics
 - **C1** As Marcus, I see top denial reasons with counts, share, dollars at
   stake, the recorded reason label and a recommended action.

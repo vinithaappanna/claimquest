@@ -464,3 +464,55 @@ def test_audit_is_analyst_only_and_never_holds_claim_rows(client, auth_headers, 
     blob = str(_audit_rows(client, auth_headers)["items"][0])
     assert "CLM-" not in blob and "MBR" not in blob.upper().replace("MBR_", "")
     assert client.get("/api/audit?limit=0", headers=auth_headers).status_code == 422
+
+
+@pytest.fixture
+def appeal_claim_selector():
+    from app.db import SessionLocal
+    from sqlalchemy import text
+
+    def select(status, denial_code=None):
+        with SessionLocal() as db:
+            return db.execute(text('''
+                SELECT c.claim_number FROM claims c
+                LEFT JOIN denial_reasons dr ON dr.id = c.denial_reason_id
+                WHERE c.status = :status AND dr.code IS NOT DISTINCT FROM :code
+                ORDER BY c.claim_number LIMIT 1
+            '''), {"status": status, "code": denial_code}).scalar_one()
+    return select
+
+
+@pytest.mark.parametrize("code,expected", [("CQD01", "signed records"), ("CQD02", "operative report")])
+def test_appeal_draft_is_narrow_and_deterministic(client, auth_headers, appeal_claim_selector, code, expected):
+    claim = appeal_claim_selector("denied", code)
+    url = f"/api/claims/{claim}"
+    detail = client.get(url, headers=auth_headers).json()
+    assert detail["appeal_draft_available"] is True
+    response = client.get(f"{url}/appeal-draft", headers=auth_headers)
+    assert response.status_code == 200
+    draft = response.json()
+    assert set(draft) == {"template_version", "checklist", "letter"}
+    assert draft == client.get(f"{url}/appeal-draft", headers=auth_headers).json()
+    assert all(value in draft["letter"] for value in (claim, code, detail["payer"], detail["service_date"], expected, "DO NOT SEND"))
+    assert detail["member_ref"] not in draft["letter"]
+    assert "deadline" in draft["checklist"][0] and "reviewer" in draft["checklist"][-1]
+
+
+@pytest.mark.parametrize("status,code", [("denied", "CQM01"), ("denied", "CQM02"), ("denied", "CQA01"), ("pending", None), ("paid", None)])
+def test_appeal_draft_blocks_other_claims(client, auth_headers, appeal_claim_selector, status, code):
+    claim = appeal_claim_selector(status, code)
+    url = f"/api/claims/{claim}"
+    assert client.get(url, headers=auth_headers).json()["appeal_draft_available"] is False
+    res = client.get(f"{url}/appeal-draft", headers=auth_headers)
+    assert res.status_code == 409 and "letter" not in res.json()
+
+
+def test_appeal_draft_requires_analyst_and_known_claim(client, auth_headers, appeal_claim_selector):
+    claim = appeal_claim_selector("denied", "CQD01")
+    url = f"/api/claims/{claim}"
+    viewer = client.post("/api/auth/login", json={"username": "viewer", "password": "claimquest-viewer"}).json()["token"]
+    viewer_headers = {"Authorization": f"Bearer {viewer}"}
+    assert client.get(url, headers=viewer_headers).status_code == 200
+    assert client.get(f"{url}/appeal-draft", headers=viewer_headers).status_code == 403
+    assert client.get(f"{url}/appeal-draft").status_code == 401
+    assert client.get("/api/claims/not-a-claim/appeal-draft", headers=auth_headers).status_code == 404

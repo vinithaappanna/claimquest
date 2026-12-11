@@ -27,8 +27,8 @@
 
 ## Non-goals for v1
 - Real payer integrations, real claims ingestion, real PHI.
-- Multi-tenant auth, SSO, RBAC (demo auth only).
-- Appeal letter generation, automated resubmission.
+- Multi-tenant auth, SSO, production RBAC (demo roles only).
+- Production appeal letters, submission, and coverage or care decisions.
 - Mobile-native app (responsive web covers tablet/phone).
 
 ## Functional requirements (acceptance criteria live in epics-stories.md)
@@ -39,6 +39,9 @@
 - FR-2b Filter sets save as named worklists and re-apply from a dropdown that
   shows the live claim count per worklist; duplicate names are rejected (409).
 - FR-3 Every denied claim shows its recorded reason (a payer-supplied label, not a proven root cause) and a recommended action.
+- FR-3a Analysts can preview a deterministic, synthetic-only appeal draft for
+  CQD01/CQD02 documentation denials. Nothing is stored or sent; unsupported
+  claims never get a draft.
 - FR-4 Every claim carries a model risk score, band and up to 3 factors.
 - FR-5 Simulator rejects unknown categories and out-of-range percentages (400).
 - FR-6 Assistant answers are grounded in live aggregations; on LLM failure the
@@ -48,7 +51,7 @@
 ## Non-functional requirements
 - NFR-1 One-command local run via Docker Compose.
 - NFR-2 52k-claim seed in < 60s on a laptop; API p95 < 500ms on seeded data.
-- NFR-3 59 automated tests (unit + integration) green in CI on every push.
+- NFR-3 67 automated tests (unit + integration) green in CI on every push.
 - NFR-4 No secrets in the repository; no real patient data anywhere.
 - NFR-5 UI remains usable at 360px width.
 

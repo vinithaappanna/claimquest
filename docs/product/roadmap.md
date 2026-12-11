@@ -14,7 +14,7 @@
 - Milestone: an analyst can run a full week of denial work inside ClaimQuest.
 
 ## 2027 Q2 — Decision support
-- Appeal-letter draft assistant with human review step (#4).
+- Documentation appeal draft preview (#4): shipped early in v1.8.0. Human review only; no production submissions.
 - Risk-threshold tuner with expected-precision/recall preview (#5).
 - Experimentation: A/B framework for assistant answer formats (experiments.md).
 - Milestone: simulator → approved intervention → tracked outcome loop.

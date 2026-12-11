@@ -1,3 +1,9 @@
+export interface AppealDraft {
+  template_version: string;
+  checklist: string[];
+  letter: string;
+}
+
 const BASE = "/api";
 
 export class ApiError extends Error {
@@ -89,6 +95,8 @@ export const api = {
     request<any>("/worklists", { method: "POST", body: JSON.stringify({ name, filters }) }),
   deleteWorklist: (id: number) => request<any>(`/worklists/${id}`, { method: "DELETE" }),
   claimDetail: (claimNumber: string) => request<any>(`/claims/${encodeURIComponent(claimNumber)}`),
+  appealDraft: (claimNumber: string) =>
+    request<AppealDraft>(`/claims/${encodeURIComponent(claimNumber)}/appeal-draft`),
   digestPreview: () => request<any>("/digest/preview"),
   denialsSummary: () => request<any>("/denials/summary"),
   payerScorecard: () => request<any>("/payers/scorecard"),

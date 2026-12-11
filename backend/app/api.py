@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from . import analytics, assistant, auth
+from . import analytics, appeal, assistant, auth
 from .db import get_db
 from .simulator import run_simulation
 
@@ -348,6 +348,24 @@ def audit_log(
     }
 
 
+@router.get("/claims/{claim_number}/appeal-draft", response_model=appeal.AppealDraft)
+def claim_appeal_draft(
+    claim_number: str, db: Session = Depends(get_db), _: str = Depends(auth.require_analyst),
+):
+    row = db.execute(text("""
+        SELECT c.claim_number, c.service_date, c.status, p.name AS payer, dr.code AS denial_code
+        FROM claims c
+        JOIN payers p ON p.id = c.payer_id
+        LEFT JOIN denial_reasons dr ON dr.id = c.denial_reason_id
+        WHERE c.claim_number = :cn
+    """), {"cn": claim_number}).first()
+    if row is None:
+        raise HTTPException(404, "Claim not found")
+    if not appeal.is_supported(row.status, row.denial_code):
+        raise HTTPException(409, "Drafts are available only for supported documentation denials.")
+    return appeal.build_draft(row.claim_number, row.service_date, row.payer, row.denial_code)
+
+
 @router.get("/claims/{claim_number}")
 def claim_detail(claim_number: str, db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
     row = db.execute(
@@ -385,6 +403,7 @@ def claim_detail(claim_number: str, db: Session = Depends(get_db), _: str = Depe
     ).all()
     detail["events"] = [dict(e._mapping) for e in events]
     detail.pop("id")
+    detail["appeal_draft_available"] = appeal.is_supported(detail["status"], detail["denial_code"])
     return detail
 
 

@@ -29,6 +29,16 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.8.0 - 2026-12-11 (documentation appeal draft preview)
+- Analyst-only template preview on denied CQD01/CQD02 claims, with a
+  reason-specific evidence checklist and unfilled reviewer placeholders.
+  No LLM, stored draft, submission, member details, medical-necessity appeal,
+  or coverage/care decision.
+- Claim detail now identifies closed-claim scores as retrospective and labels
+  synthetic billed and paid amounts separately.
+- Eight additional API test cases (67 total) cover eligible templates,
+  determinism, privacy, permissions, missing and unsupported claims.
+
 ### v1.7.0 - 2026-12-09 (audit log)
 - Audit log: worklist create/delete and CSV exports are recorded (who, role,
   action, filters and row counts; never claim rows or member data) in a new
