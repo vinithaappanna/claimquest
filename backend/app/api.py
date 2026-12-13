@@ -26,8 +26,16 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=200)
 
 
+class AssistantContext(BaseModel):
+    last_intent: str | None = Field(default=None, max_length=40)
+    payer: str | None = Field(default=None, max_length=120)
+
+
 class AssistantRequest(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
+    # Previous turn's intent/entities, echoed back by the client so follow-up
+    # questions ("what about Meridian?", "break that down by month") resolve.
+    context: AssistantContext | None = None
 
 
 class SimulatorRequest(BaseModel):
@@ -564,7 +572,8 @@ def assistant_suggestions(_: str = Depends(auth.require_user)):
 
 @router.post("/assistant")
 def assistant_ask(body: AssistantRequest, db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
-    return assistant.answer(db, body.question)
+    context = body.context.model_dump() if body.context else None
+    return assistant.answer(db, body.question, context)
 
 
 @router.get("/insights")

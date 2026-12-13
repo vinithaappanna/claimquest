@@ -23,11 +23,21 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 ## Sprint 4 (2026-12-14 → 2026-12-27) — Workflow depth (planned)
 - ~~Named worklists (5 pts)~~ shipped early in v1.2.0 (2026-12-03 improvement round), payer scorecard (5 pts)
 - ~~CSV export (2 pts)~~ shipped early in v1.1.0 (2026-12-01 improvement round)
-- Assistant session context (3 pts), polish + empty states audit (3 pts)
+- ~~Assistant session context (3 pts)~~ shipped early in v1.9.0; polish + empty states audit (3 pts)
 
 ---
 
 ## Release notes
+
+### v1.9.0 - 2026-12-13 (assistant payer follow-ups)
+- Ask about denials, reasons, or processing time, then switch to one named
+  synthetic payer without retyping the metric. A monthly rate breakdown keeps
+  the selected payer and labels the partial service month.
+- Supported follow-ups are calculated from live SQL without calling the optional
+  LLM. Context stays in page memory; Start over clears it. No new storage.
+- Assistant triage now returns only scored pending claims, ranked by model score,
+  and distinguishes billed charges from collectible revenue.
+- 12 added API tests (79 total), no migrations or model changes.
 
 ### v1.8.0 - 2026-12-11 (documentation appeal draft preview)
 - Analyst-only template preview on denied CQD01/CQD02 claims, with a

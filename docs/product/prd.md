@@ -21,7 +21,8 @@
 5. **What-if simulator** — per-category reduction sliders, projected denials
    avoided, revenue recovered, denial-rate and processing-time movement.
 6. **AI assistant** — natural-language answers from live data; deterministic
-   engine by default, optional LLM with automatic fallback.
+   engine for supported payer follow-ups, optional LLM for other questions
+   with automatic fallback.
 7. **Product insights** — WAU, feature adoption, funnel, assistant growth,
    business-outcome KPIs (synthetic telemetry, labeled as such).
 
@@ -46,6 +47,10 @@
 - FR-5 Simulator rejects unknown categories and out-of-range percentages (400).
 - FR-6 Assistant answers are grounded in live aggregations; on LLM failure the
   deterministic engine answers instead (no user-facing error).
+- FR-6a Payer follow-ups reuse the most recent supported metric and identify the payer.
+  A supported monthly breakdown keeps the payer scope. Ambiguous or unsupported
+  follow-ups ask for clarification instead of switching metrics. Context is not
+  persisted; Start over clears the current conversation.
 - FR-7 All API routes except /api/health and /api/auth/* require a bearer token.
 
 ## Non-functional requirements

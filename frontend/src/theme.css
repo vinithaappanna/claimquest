@@ -133,8 +133,12 @@ input:focus, select:focus { outline: 2px solid rgba(14, 124, 123, 0.35); border-
 .login-demo code { color: var(--primary-dark); font-weight: 600; }
 
 /* ---------- assistant ---------- */
+.assistant-toolbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
+.assistant-chart { margin-top: 10px; overflow: hidden; }
+.assistant-chart h3 { font-size: 13px; margin: 0 0 4px; }
+.assistant-chart .footnote { margin: 0; }
 .chat-log { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }
-.chat-msg { border-radius: 12px; padding: 12px 16px; max-width: 92%; font-size: 13.5px; line-height: 1.55; }
+.chat-msg { border-radius: 12px; padding: 12px 16px; max-width: 92%; overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.55; }
 .chat-msg.user { align-self: flex-end; background: var(--secondary); color: #fff; }
 .chat-msg.bot { align-self: flex-start; background: #fff; border: 1px solid var(--line); box-shadow: var(--shadow); width: 92%; }
 .chat-msg .mode-tag { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-soft); margin-bottom: 6px; }
@@ -145,7 +149,7 @@ input:focus, select:focus { outline: 2px solid rgba(14, 124, 123, 0.35); border-
 }
 .suggestions button:hover { border-color: var(--primary); color: var(--primary); }
 .ask-bar { display: flex; gap: 10px; }
-.ask-bar input { flex: 1; }
+.ask-bar input { flex: 1; min-width: 0; }
 
 /* ---------- misc ---------- */
 .pager { display: flex; align-items: center; gap: 12px; justify-content: flex-end; margin-top: 12px; font-size: 13px; color: var(--ink-soft); }
@@ -182,14 +186,16 @@ input[type="range"] { width: 100%; accent-color: var(--primary); }
 @media (max-width: 700px) { .appeal-review { grid-template-columns: 1fr; gap: 14px; } }
 
 @media (max-width: 700px) {
-  .layout:has(.claim-detail) { display: block; }
-  .layout:has(.claim-detail) .sidebar { position: static; width: auto; height: auto; }
-  .layout:has(.claim-detail) .nav { display: flex; overflow-x: auto; padding: 4px 10px; }
-  .layout:has(.claim-detail) .nav a { white-space: nowrap; }
-  .layout:has(.claim-detail) .sidebar-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 16px; }
-  .layout:has(.claim-detail) .sidebar-foot button { width: auto; margin: 0; }
-  .layout:has(.claim-detail) .main { padding: 16px 12px 40px; }
-  .claim-detail .card { padding: 14px; }
+  .layout:has(:is(.claim-detail, .assistant-page)) { display: block; }
+  .layout:has(:is(.claim-detail, .assistant-page)) .sidebar { position: static; width: auto; height: auto; }
+  .layout:has(:is(.claim-detail, .assistant-page)) .nav { display: flex; overflow-x: auto; padding: 4px 10px; }
+  .layout:has(:is(.claim-detail, .assistant-page)) .nav a { white-space: nowrap; }
+  .layout:has(:is(.claim-detail, .assistant-page)) .sidebar-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 16px; }
+  .layout:has(:is(.claim-detail, .assistant-page)) .sidebar-foot button { width: auto; margin: 0; }
+  .layout:has(:is(.claim-detail, .assistant-page)) .main { padding: 16px 12px 40px; }
+  :is(.claim-detail, .assistant-page) .card { padding: 14px; }
+  .assistant-page .chat-msg { max-width: 100%; }
+  .assistant-page .chat-msg.bot { width: 100%; }
   .claim-detail .grid-2 { grid-template-columns: minmax(0, 1fr); }
   .claim-detail td { overflow-wrap: anywhere; }
 }

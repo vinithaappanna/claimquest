@@ -10,19 +10,26 @@ interface Msg {
   chart?: any;
   mode?: string;
   fallback?: boolean;
+  followup?: { intent: string; payer: string | null };
 }
 
+interface AssistantCtx {
+  last_intent?: string | null;
+  payer?: string | null;
+}
+
+const greeting: Msg = {
+  role: "bot",
+  text: "Ask about denial trends, payer behavior, top denial reasons, revenue scenarios, or which pending claims to review first. The data is synthetic.",
+  mode: "deterministic",
+};
+
 export default function AssistantPage() {
-  const [messages, setMessages] = useState<Msg[]>([
-    {
-      role: "bot",
-      text: "Ask me anything about this synthetic claims dataset: denial trends, payer behavior, top denial reasons, revenue at stake, or which claims to work first.",
-      mode: "deterministic",
-    },
-  ]);
+  const [messages, setMessages] = useState<Msg[]>([greeting]);
   const [input, setInput] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [ctx, setCtx] = useState<AssistantCtx | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -37,7 +44,7 @@ export default function AssistantPage() {
     if (!log) return;
     const userMsgs = log.querySelectorAll(".chat-msg.user");
     const last = userMsgs[userMsgs.length - 1];
-    if (last) last.scrollIntoView({ block: "start" });
+    if (last) log.scrollTo({ top: log.scrollTop + last.getBoundingClientRect().top - log.getBoundingClientRect().top });
     else log.scrollTo({ top: log.scrollHeight });
   }, [messages]);
 
@@ -48,8 +55,13 @@ export default function AssistantPage() {
     setInput("");
     setBusy(true);
     try {
-      const res = await api.ask(question);
-      setMessages((m) => [...m, { role: "bot", text: res.answer, table: res.table, chart: res.chart, mode: res.mode, fallback: res.fallback }]);
+      const res = await api.ask(question, ctx);
+      setMessages((m) => [...m, { role: "bot", text: res.answer, table: res.table, chart: res.chart, mode: res.mode, fallback: res.fallback, followup: res.followup }]);
+      if (["denial_rate", "top_reasons", "processing_time", "top_payer"].includes(res.intent)) {
+        setCtx({ last_intent: res.intent, payer: res.entities?.payer ?? null });
+      } else if (res.intent !== "clarification") {
+        setCtx(null);
+      }
     } catch (e: any) {
       setMessages((m) => [...m, { role: "bot", text: `I could not answer that: ${e.message}` }]);
     } finally {
@@ -58,24 +70,32 @@ export default function AssistantPage() {
   };
 
   return (
-    <div>
+    <div className="assistant-page">
       <div className="page-head">
         <h2>AI Assistant</h2>
         <p>
-          Natural-language answers computed live from the dataset. Uses the built-in analytics engine; if an LLM API key is
-          configured it answers with that instead, with automatic fallback.
+          Answers from live synthetic data. Ask about denial rates, denial reasons, or processing times, then try
+          "What about Meridian?" Follow-up context stays on this page until you leave or start over.
         </p>
       </div>
 
       <div className="suggestions">
         {suggestions.map((s) => (
-          <button key={s} onClick={() => ask(s)}>
+          <button key={s} disabled={busy} onClick={() => ask(s)}>
             {s}
           </button>
         ))}
       </div>
 
       <Card>
+        <div className="assistant-toolbar">
+          <p className="footnote">{ctx ? `Follow-up context: ${ctx.payer ?? "all payers"}` : "No follow-up context yet"}</p>
+          <button className="btn btn-secondary" type="button" disabled={busy || messages.length === 1} onClick={() => {
+            setCtx(null);
+            setInput("");
+            setMessages([greeting]);
+          }}>Start over</button>
+        </div>
         <div className="chat-log" ref={logRef} style={{ maxHeight: "62vh", overflowY: "auto" }}>
           {messages.map((m, i) => (
             <div key={i} className={`chat-msg ${m.role === "user" ? "user" : "bot"}`}>
@@ -83,11 +103,14 @@ export default function AssistantPage() {
                 <div className="mode-tag">
                   {m.mode === "llm" ? "LLM answer" : "Built-in analytics engine"}
                   {m.fallback ? " · LLM unavailable, used fallback" : ""}
+                  {m.followup ? ` · Follow-up${m.followup.payer ? `: ${m.followup.payer}` : " across all payers"}` : ""}
                 </div>
               )}
               <div>{m.text}</div>
               {m.chart && m.chart.x?.length > 0 && (
-                <div style={{ marginTop: 10 }}>
+                <div className="assistant-chart">
+                  <h3>{m.chart.title}</h3>
+                  {m.chart.note && <p className="footnote">{m.chart.note}</p>}
                   <Plot
                     height={260}
                     data={[
@@ -95,9 +118,8 @@ export default function AssistantPage() {
                         ? { x: m.chart.x, y: m.chart.y, type: "bar", marker: { color: "#0e7c7b" } }
                         : { x: m.chart.x, y: m.chart.y, type: "scatter", mode: "lines+markers", line: { color: "#0e7c7b", width: 2.5 } },
                     ]}
-                    layout={{ title: { text: m.chart.title, font: { size: 13 } }, showlegend: false, yaxis: { tickformat: m.chart.y?.[0] < 1 ? ".0%" : undefined, autorange: true, rangemode: "tozero" } }}
+                    layout={{ showlegend: false, xaxis: { nticks: 7 }, yaxis: { tickformat: m.chart.format === "percent" ? ".0%" : undefined, autorange: true, rangemode: "tozero" } }}
                   />
-                  {m.chart.note && <p className="footnote" style={{ marginTop: 4 }}>{m.chart.note}</p>}
                 </div>
               )}
               {m.table && m.table.length > 0 && (
@@ -135,7 +157,9 @@ export default function AssistantPage() {
         >
           <input
             type="text"
-            placeholder="Ask about denials, payers, trends, revenue, risk..."
+            aria-label="Ask a question"
+            maxLength={1000}
+            placeholder={ctx ? "Ask a follow-up, or start a new question..." : "Ask about denials, payers, trends, revenue, risk..."}
             value={input}
             onChange={(e) => setInput(e.target.value)}
           />

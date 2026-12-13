@@ -108,7 +108,7 @@ export const api = {
   simulate: (reductions: Record<string, number>) =>
     request<any>("/simulator", { method: "POST", body: JSON.stringify({ reductions }) }),
   assistantSuggestions: () => request<{ questions: string[] }>("/assistant/suggestions"),
-  ask: (question: string) =>
-    request<any>("/assistant", { method: "POST", body: JSON.stringify({ question }) }),
+  ask: (question: string, context?: { last_intent?: string | null; payer?: string | null } | null) =>
+    request<any>("/assistant", { method: "POST", body: JSON.stringify({ question, context: context ?? undefined }) }),
   insights: () => request<any>("/insights"),
 };

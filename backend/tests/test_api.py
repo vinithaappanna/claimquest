@@ -169,6 +169,142 @@ def test_assistant_input_validation(client, auth_headers):
     assert client.post("/api/assistant", json={"question": "hi"}, headers=auth_headers).status_code == 422
 
 
+def _payer_names(client, auth_headers):
+    return [row["name"] for row in client.get("/api/meta/filters", headers=auth_headers).json()["payers"]]
+
+
+def test_assistant_answer_carries_intent(client, auth_headers):
+    body = client.post("/api/assistant", json={"question": "What is our overall denial rate?"}, headers=auth_headers).json()
+    assert body["intent"] == "denial_rate"
+    assert body["entities"] == {"payer": None}
+
+
+def test_assistant_followup_payer_filter(client, auth_headers):
+    payer = _payer_names(client, auth_headers)[0]
+    first = client.post("/api/assistant", json={"question": "What are the top denial reasons?"}, headers=auth_headers).json()
+    res = client.post(
+        "/api/assistant",
+        json={"question": f"What about {payer}?", "context": {"last_intent": first["intent"], "payer": None}},
+        headers=auth_headers,
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["intent"] == "top_reasons"
+    assert body["followup"] == {"intent": "top_reasons", "payer": payer}
+    assert payer in body["answer"]
+    assert body["table"], "payer-filtered top reasons should return rows"
+    from app import analytics
+    from app.db import SessionLocal
+    with SessionLocal() as db:
+        expected = analytics.denials_by_reason(db, payer=payer)
+    assert [(item["code"], item["denied"]) for item in body["table"]] == [
+        (row["code"], row["denied"]) for row in expected[:8]
+    ]
+
+
+def test_assistant_followup_single_word_payer(client, auth_headers):
+    payer = _payer_names(client, auth_headers)[0]
+    first_word = payer.split()[0]
+    first = client.post("/api/assistant", json={"question": "What is our overall denial rate?"}, headers=auth_headers).json()
+    body = client.post(
+        "/api/assistant",
+        json={"question": f"and for {first_word}?", "context": {"last_intent": first["intent"], "payer": None}},
+        headers=auth_headers,
+    ).json()
+    assert body["intent"] == "denial_rate"
+    assert body["followup"]["payer"] == payer
+    assert payer in body["answer"]
+
+
+def test_assistant_followup_breakdown_by_payer(client, auth_headers):
+    first = client.post("/api/assistant", json={"question": "What is our overall denial rate?"}, headers=auth_headers).json()
+    body = client.post(
+        "/api/assistant",
+        json={"question": "break that down by payer", "context": {"last_intent": first["intent"], "payer": None}},
+        headers=auth_headers,
+    ).json()
+    assert body["intent"] == "top_payer"
+    assert "followup" in body
+    assert "payer" in body["table"][0]
+
+
+def test_assistant_direct_intent_beats_context(client, auth_headers):
+    # A follow-up-shaped message that matches a direct intent is answered as a
+    # new question, not as a follow-up on the old topic.
+    ctx = {"last_intent": "denial_rate", "payer": None}
+    body = client.post("/api/assistant", json={"question": "Which payer denies the most claims?", "context": ctx}, headers=auth_headers).json()
+    assert body["intent"] == "top_payer"
+    assert "followup" not in body
+
+
+def test_assistant_followup_without_context_is_safe(client, auth_headers):
+    payer = _payer_names(client, auth_headers)[0]
+    res = client.post("/api/assistant", json={"question": f"What about {payer}?"}, headers=auth_headers)
+    assert res.status_code == 200
+    assert res.json()["answer"]  # generic fallback, no crash
+
+
+def test_assistant_unknown_payer_followup_falls_back(client, auth_headers):
+    ctx = {"last_intent": "denial_rate", "payer": None}
+    body = client.post(
+        "/api/assistant",
+        json={"question": "what about Zqxwv Health?", "context": ctx},
+        headers=auth_headers,
+    ).json()
+    assert "followup" not in body
+    assert body["answer"]
+
+
+
+def test_assistant_monthly_followup_preserves_payer(client, auth_headers):
+    payer = _payer_names(client, auth_headers)[0]
+    first = client.post("/api/assistant", json={"question": f"Denial rate for {payer}?"}, headers=auth_headers).json()
+    body = client.post("/api/assistant", json={"question": "Break that down by month", "context": {
+        "last_intent": first["intent"], "payer": first["entities"]["payer"]
+    }}, headers=auth_headers).json()
+    assert body["followup"] == {"intent": "denial_rate", "payer": payer}
+    assert body["chart"]["x"] == first["chart"]["x"]
+    assert body["table"] == first["table"]
+    assert "partial" in body["chart"]["note"]
+
+
+def test_assistant_unsupported_breakdown_does_not_switch_metrics(client, auth_headers):
+    body = client.post("/api/assistant", json={"question": "Break that down by payer", "context": {
+        "last_intent": "top_reasons"
+    }}, headers=auth_headers).json()
+    assert body["intent"] == "clarification"
+    assert body["table"] == []
+
+
+def test_assistant_ambiguous_payer_requires_choice(client, auth_headers):
+    a, b, *_ = _payer_names(client, auth_headers)
+    body = client.post("/api/assistant", json={"question": f"Denial rate for {a} and {b}?"}, headers=auth_headers).json()
+    assert body["intent"] == "clarification"
+    assert body["table"] == []
+
+
+def test_assistant_open_queue_contains_only_pending_claims(client, auth_headers):
+    body = client.post("/api/assistant", json={"question": "Which claims should we work first?"}, headers=auth_headers).json()
+    assert body["intent"] == "work_first"
+    assert body["table"]
+    for row in body["table"]:
+        detail = client.get(f"/api/claims/{row['claim']}", headers=auth_headers).json()
+        assert detail["status"] == "pending"
+        assert "billed_charge" in row
+
+
+def test_structured_payer_followup_does_not_call_optional_llm(client, auth_headers, monkeypatch):
+    from app import assistant
+    def unexpected(*args):
+        pytest.fail("Structured follow-ups must not call the optional LLM")
+    monkeypatch.setattr(assistant, "llm_answer", unexpected)
+    body = client.post("/api/assistant", json={"question": "What about Meridian?", "context": {
+        "last_intent": "processing_time"
+    }}, headers=auth_headers).json()
+    assert body["mode"] == "deterministic" and body["fallback"] is False
+    assert len(body["table"]) == 1 and body["table"][0]["payer"] == "Meridian Health Plan"
+
+
 def test_insights_shape(client, auth_headers):
     body = client.get("/api/insights", headers=auth_headers).json()
     assert body["product"]["total_users"] > 0

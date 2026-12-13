@@ -9,7 +9,7 @@
 ## 2027 Q1 — Workflow depth
 - Named worklists saved from explorer filters (backlog #1).
 - CSV export (#2) and payer scorecard drill-down (#3).
-- Assistant: follow-up context within a session; chart export.
+- Assistant follow-up context shipped early in v1.9.0. Chart export remains open.
 - Model: per-payer calibration table in the model card.
 - Milestone: an analyst can run a full week of denial work inside ClaimQuest.
 

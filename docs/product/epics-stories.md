@@ -63,6 +63,11 @@ most are enforced by automated tests (backend/tests/).
   - AC: with no LLM_API_KEY the deterministic engine answers; with a failing LLM
     the response carries fallback=true (manual verification).
 
+- **F3** As Priya, I switch payer without retyping the metric.
+  - AC: supported answers reuse the topic and show the resolved payer; a monthly
+    denial-rate breakdown retains that payer and labels the partial service month.
+  - AC: multiple or unknown payers ask for clarification; Start over clears context.
+
 ## Epic G: Platform trust
 - **G1** As Elena, only signed-in users see data.
   - AC: all protected routes return 401 without a token (test_api.auth_required).

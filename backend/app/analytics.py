@@ -102,25 +102,27 @@ def monthly_trend(db: Session) -> list[dict]:
     ]
 
 
-def denials_by_reason(db: Session, limit: int = 12) -> list[dict]:
+def denials_by_reason(db: Session, limit: int = 12, payer: str | None = None) -> list[dict]:
     rows = db.execute(
         text(
             """
             SELECT dr.code, dr.description, dr.category, dr.root_cause, dr.recommended_action,
-                   count(*) AS denied, COALESCE(sum(c.charge_amount), 0) AS charges_at_stake
+                   count(*) AS denied, sum(count(*)) OVER () AS total_denied,
+                   COALESCE(sum(c.charge_amount), 0) AS charges_at_stake
             FROM claims c JOIN denial_reasons dr ON dr.id = c.denial_reason_id
+            JOIN payers p ON p.id = c.payer_id
+            WHERE (:payer IS NULL OR p.name = :payer)
             GROUP BY dr.id, dr.code, dr.description, dr.category, dr.root_cause, dr.recommended_action
-            ORDER BY denied DESC LIMIT :lim
+            ORDER BY denied DESC, dr.code LIMIT :lim
             """
         ),
-        {"lim": limit},
+        {"lim": limit, "payer": payer},
     ).all()
-    total = sum(r.denied for r in rows) or 1
     return [
         {
             "code": r.code, "description": r.description, "category": r.category,
             "root_cause": r.root_cause, "recommended_action": r.recommended_action,
-            "denied": r.denied, "share": round(r.denied / total, 4),
+            "denied": r.denied, "share": round(r.denied / r.total_denied, 4),
             "charges_at_stake": float(r.charges_at_stake),
         }
         for r in rows
@@ -211,6 +213,65 @@ def root_causes(db: Session) -> list[dict]:
          "charges_at_stake": float(r.charges_at_stake),
          # Hypothetical modeled collectible amount, paid-amount basis x 65%.
          "est_recoverable": round(float(r.est_recoverable), 2)}
+        for r in rows
+    ]
+
+
+def payer_kpi(db: Session, payer: str) -> dict | None:
+    """Headline metrics for one payer (used by assistant follow-ups)."""
+    row = db.execute(
+        text(
+            """
+            SELECT count(*) AS claims,
+                   count(*) FILTER (WHERE c.status <> 'pending') AS decided,
+                   count(*) FILTER (WHERE c.status = 'denied') AS denied,
+                   count(*) FILTER (WHERE c.status = 'pending') AS pending,
+                   COALESCE(sum(c.charge_amount), 0) AS charges,
+                   COALESCE(sum(c.paid_amount), 0) AS paid,
+                   COALESCE(avg(c.processed_date - c.received_date)
+                            FILTER (WHERE c.processed_date IS NOT NULL), 0) AS avg_days
+            FROM claims c JOIN payers p ON p.id = c.payer_id
+            WHERE p.name = :payer
+            """
+        ),
+        {"payer": payer},
+    ).one()
+    if not row.claims:
+        return None
+    decided = row.decided or 0
+    return {
+        "claims": row.claims,
+        "denied": row.denied,
+        "pending": row.pending,
+        "denial_rate": round(row.denied / decided, 4) if decided else 0.0,
+        "total_charges": float(row.charges),
+        "total_paid": float(row.paid),
+        "avg_processing_days": round(float(row.avg_days), 1),
+    }
+
+
+def payer_monthly_trend(db: Session, payer: str) -> list[dict]:
+    rows = db.execute(
+        text(
+            """
+            SELECT date_trunc('month', c.service_date)::date AS month,
+                   count(*) AS claims,
+                   count(*) FILTER (WHERE c.status = 'denied') AS denied,
+                   count(*) FILTER (WHERE c.status <> 'pending') AS decided
+            FROM claims c JOIN payers p ON p.id = c.payer_id
+            WHERE p.name = :payer
+            GROUP BY 1 ORDER BY 1
+            """
+        ),
+        {"payer": payer},
+    ).all()
+    return [
+        {
+            "month": r.month.isoformat(),
+            "claims": r.claims,
+            "denied": r.denied,
+            "denial_rate": round(r.denied / r.decided, 4) if r.decided else 0,
+        }
         for r in rows
     ]
 
