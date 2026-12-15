@@ -113,12 +113,23 @@ export default function AssistantPage() {
                   {m.chart.note && <p className="footnote">{m.chart.note}</p>}
                   <Plot
                     height={260}
+                    pngExport={{ title: m.chart.title, note: m.chart.note }}
                     data={[
                       m.chart.type === "bar"
                         ? { x: m.chart.x, y: m.chart.y, type: "bar", marker: { color: "#0e7c7b" } }
                         : { x: m.chart.x, y: m.chart.y, type: "scatter", mode: "lines+markers", line: { color: "#0e7c7b", width: 2.5 } },
                     ]}
-                    layout={{ showlegend: false, xaxis: { nticks: 7 }, yaxis: { tickformat: m.chart.format === "percent" ? ".0%" : undefined, autorange: true, rangemode: "tozero" } }}
+                    layout={{
+                      showlegend: false,
+                      xaxis: m.chart.type === "bar"
+                        ? { tickmode: "array", tickvals: m.chart.x, ticktext: m.chart.x, tickangle: -25, automargin: true }
+                        : { nticks: 7 },
+                      yaxis: {
+                        tickformat: m.chart.format === "percent" ? ".0%" : undefined,
+                        tickprefix: m.chart.format === "currency" ? "$" : undefined,
+                        autorange: true, rangemode: "tozero",
+                      },
+                    }}
                   />
                 </div>
               )}

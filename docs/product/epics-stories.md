@@ -68,6 +68,10 @@ most are enforced by automated tests (backend/tests/).
     denial-rate breakdown retains that payer and labels the partial service month.
   - AC: multiple or unknown payers ask for clarification; Start over clears context.
 
+- **F4** As Priya, I can download an Assistant chart without losing its context.
+  - AC: the PNG includes its scope, synthetic-data label, and any chart note.
+  - AC: for monthly denial rates the table shows denied and decided counts.
+
 ## Epic G: Platform trust
 - **G1** As Elena, only signed-in users see data.
   - AC: all protected routes return 401 without a token (test_api.auth_required).

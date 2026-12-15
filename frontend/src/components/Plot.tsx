@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Plotly from "plotly.js-dist-min";
+import { downloadChartPng } from "./chartExport";
 
 const AXIS_STYLE = {
   gridcolor: "#e8edf3",
@@ -11,12 +12,17 @@ export default function Plot({
   data,
   layout = {},
   height = 320,
+  pngExport,
 }: {
   data: any[];
   layout?: any;
   height?: number;
+  pngExport?: { title: string; note?: string };
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
 
   useEffect(() => {
     if (!ref.current) return;
@@ -34,10 +40,37 @@ export default function Plot({
       showlegend: layout.showlegend ?? true,
       legend: { orientation: "h", y: -0.22, ...(legend || {}) },
     };
-    Plotly.react(ref.current, data, merged, { displayModeBar: false, responsive: true });
+    const graph = ref.current;
+    let active = true;
+    setReady(false);
+    Promise.resolve(Plotly.react(graph, data, merged, { displayModeBar: false, responsive: true }))
+      .then(() => { if (active) setReady(true); })
+      .catch(() => { if (active) setReady(false); });
+    return () => { active = false; };
   }, [JSON.stringify(data), JSON.stringify(layout), height]);
 
-  return <div ref={ref} style={{ width: "100%", minHeight: height }} />;
+  async function exportPng() {
+    if (!ref.current || !pngExport || !ready || exporting) return;
+    setExporting(true);
+    setExportError(false);
+    try {
+      await downloadChartPng(ref.current, pngExport.title, pngExport.note);
+    } catch {
+      setExportError(true);
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  return <>
+    {pngExport && <div className="chart-export">
+      <button type="button" className="btn btn-secondary" aria-label={`Download chart PNG: ${pngExport.title}`} disabled={!ready || exporting} onClick={exportPng}>
+        {exporting ? "Preparing PNG..." : "Download chart PNG"}
+      </button>
+      {exportError && <span role="alert">Couldn't create the PNG. Try again.</span>}
+    </div>}
+    <div ref={ref} style={{ width: "100%", minHeight: height }} />
+  </>;
 }
 
 export const TRACE_COLORS = {

@@ -29,6 +29,15 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.10.0 - 2026-12-15 (assistant chart export and denial-rate denominator)
+- Download Assistant charts as PNGs in the browser. The image includes the chart
+  title, synthetic-data label, and any accompanying notes, including partial
+  months and the hypothetical recovery basis where relevant. No upload or storage.
+- Monthly denial-rate and payer comparison tables show decided claims beside
+  denied counts. Pending claims are excluded. Months with no decisions show N/A
+  in the table and a gap in the chart.
+- Three added API test cases (82 total); no migrations or model changes.
+
 ### v1.9.0 - 2026-12-13 (assistant payer follow-ups)
 - Ask about denials, reasons, or processing time, then switch to one named
   synthetic payer without retyping the metric. A monthly rate breakdown keeps

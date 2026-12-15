@@ -93,6 +93,7 @@ def monthly_trend(db: Session) -> list[dict]:
             "month": r.month.isoformat(),
             "claims": r.claims,
             "denied": r.denied,
+            "decided": r.decided,
             "denial_rate": round(r.denied / r.decided, 4) if r.decided else 0,
             "paid": float(r.paid),
             "charges": float(r.charges),
@@ -149,6 +150,7 @@ def denials_by_payer(db: Session) -> list[dict]:
         {
             "payer": r.name, "payer_type": r.payer_type, "claims": r.claims,
             "denied": r.denied,
+            "decided": r.decided,
             "denial_rate": round(r.denied / r.decided, 4) if r.decided else 0,
             "paid": float(r.paid), "avg_processing_days": round(float(r.avg_days), 1),
         }
@@ -270,6 +272,7 @@ def payer_monthly_trend(db: Session, payer: str) -> list[dict]:
             "month": r.month.isoformat(),
             "claims": r.claims,
             "denied": r.denied,
+            "decided": r.decided,
             "denial_rate": round(r.denied / r.decided, 4) if r.decided else 0,
         }
         for r in rows

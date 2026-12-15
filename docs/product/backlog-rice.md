@@ -14,7 +14,7 @@ Confidence reflects evidence quality. Effort in person-weeks.
 | Threshold tuner for risk model | 60 | 1 | 60% | 1.5 | 24 | Shipped 2026-12-05 (v1.4.0) |
 | Documentation appeal draft preview (#4) | 80 | 2 | 40% | 4 | 16 | Shipped 2026-12-11 (v1.8.0); review only |
 
-Assistant session context shipped 2026-12-13 (v1.9.0), pulled forward from the workflow-depth roadmap. Chart export remains open.
+Assistant session context shipped 2026-12-13 (v1.9.0), pulled forward from the workflow-depth roadmap. Assistant chart PNG export shipped 2026-12-15 (v1.10.0).
 
 ## Shipped in v1.0 (highest RICE first)
 

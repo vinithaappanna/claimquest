@@ -41,6 +41,10 @@ def _fmt_money(x: float) -> str:
     return f"${x:,.0f}"
 
 
+def _rate_label(denied: int, decided: int) -> str:
+    return f"{denied / decided:.1%}" if decided else "N/A"
+
+
 def _answer_denial_rate(db: Session, payer: str | None = None) -> dict:
     kpi = analytics.payer_kpi(db, payer) if payer else analytics.kpi_summary(db)
     if not kpi or not kpi["claims"]:
@@ -49,18 +53,20 @@ def _answer_denial_rate(db: Session, payer: str | None = None) -> dict:
     _, latest = analytics.date_bounds(db)
     partial = latest.day < monthrange(latest.year, latest.month)[1]
     scope = payer or "All payers"
+    overall = _rate_label(kpi["denied"], kpi["claims"] - kpi["pending"])
     return {
         "answer": (
-            f"{scope}: {kpi['denial_rate']:.1%} denial rate among decided claims. "
+            f"{scope}: {overall} denial rate among decided claims. "
             f"{kpi['denied']:,} denied, {kpi['pending']:,} pending, {kpi['claims']:,} total."
         ),
-        "table": [{"month": t["month"][:7], "claims": t["claims"], "denied": t["denied"],
-                   "denial_rate": f"{t['denial_rate']:.1%}"} for t in trend[-6:]],
+        "table": [{"month": t["month"][:7], "decided_claims": t["decided"], "denied": t["denied"],
+                   "denial_rate": _rate_label(t["denied"], t["decided"])} for t in trend[-6:]],
         "chart": {"type": "line", "title": f"Monthly denial rate: {scope}", "format": "percent",
-                  "x": [t["month"][:7] for t in trend], "y": [t["denial_rate"] for t in trend],
+                  "x": [t["month"][:7] for t in trend],
+                  "y": [t["denied"] / t["decided"] if t["decided"] else None for t in trend],
                   "note": f"Service dates through {latest.isoformat()}. "
                           + (f"{latest:%B %Y} is partial. " if partial else "")
-                          + "Pending claims are excluded from the rate."},
+                          + "Denial rate = denied / decided claims. Pending claims are excluded."},
     }
 
 
@@ -68,19 +74,24 @@ def _answer_top_payer(db: Session) -> dict:
     rows = analytics.denials_by_payer(db)
     if not rows:
         return {"answer": "No claims in this scope yet.", "table": [], "chart": None}
-    worst = max(rows, key=lambda r: r["denial_rate"])
+    decided = [r for r in rows if r["decided"]]
+    if not decided:
+        return {"answer": "No decided claims to compare yet.", "table": [], "chart": None}
+    worst = max(decided, key=lambda r: r["denied"] / r["decided"])
     most = max(rows, key=lambda r: r["denied"])
     return {
         "answer": (
-            f"{worst['payer']} has the highest denial rate at {worst['denial_rate']:.1%} "
-            f"({worst['denied']:,} of {worst['claims']:,} claims). By raw volume, {most['payer']} "
+            f"{worst['payer']} has the highest denial rate at {_rate_label(worst['denied'], worst['decided'])} "
+            f"({worst['denied']:,} of {worst['decided']:,} decided claims). By raw volume, {most['payer']} "
             f"denies the most claims ({most['denied']:,})."
         ),
-        "table": [{"payer": r["payer"], "claims": r["claims"], "denied": r["denied"],
-                   "denial_rate": f"{r['denial_rate']:.1%}",
+        "table": [{"payer": r["payer"], "decided_claims": r["decided"], "denied": r["denied"],
+                   "denial_rate": _rate_label(r["denied"], r["decided"]),
                    "avg_days": r["avg_processing_days"]} for r in rows],
         "chart": {"type": "bar", "title": "Denial rate by payer", "format": "percent",
-                  "x": [r["payer"] for r in rows], "y": [r["denial_rate"] for r in rows]},
+                  "x": [r["payer"] for r in rows],
+                  "y": [r["denied"] / r["decided"] if r["decided"] else None for r in rows],
+                  "note": "Denial rate = denied / decided claims. Pending claims are excluded."},
     }
 
 
@@ -121,7 +132,7 @@ def _answer_revenue_at_stake(db: Session) -> dict:
         "table": [{"category": r["category"], "denied": r["denied"],
                    "billed_charges": _fmt_money(r["charges_at_stake"]),
                    "modeled_collectible": _fmt_money(r["est_recoverable"])} for r in roots],
-        "chart": {"type": "bar", "title": "Modeled collectible by denial category (hypothetical)",
+        "chart": {"type": "bar", "title": "Modeled collectible by denial category (hypothetical)", "format": "currency",
                   "x": [r["category"] for r in roots], "y": [r["est_recoverable"] for r in roots],
                   "note": "Hypothetical scenario estimate - historical paid-amount basis x 65% recovery "
                           "assumption; not realized revenue. Billed charges are not collectible revenue."},

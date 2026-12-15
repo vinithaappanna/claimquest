@@ -135,6 +135,8 @@ input:focus, select:focus { outline: 2px solid rgba(14, 124, 123, 0.35); border-
 /* ---------- assistant ---------- */
 .assistant-toolbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
 .assistant-chart { margin-top: 10px; overflow: hidden; }
+.chart-export { margin-top: 8px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.chart-export [role="alert"] { color: var(--danger); }
 .assistant-chart h3 { font-size: 13px; margin: 0 0 4px; }
 .assistant-chart .footnote { margin: 0; }
 .chat-log { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }

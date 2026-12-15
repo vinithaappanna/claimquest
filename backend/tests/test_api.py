@@ -268,6 +268,42 @@ def test_assistant_monthly_followup_preserves_payer(client, auth_headers):
     assert "partial" in body["chart"]["note"]
 
 
+@pytest.mark.parametrize("payer", [None, "Meridian Health Plan"])
+def test_assistant_monthly_denial_rate_reconciles_to_decided_sql(client, auth_headers, payer):
+    from sqlalchemy import text
+    from app.db import SessionLocal
+    question = f"Denial rate for {payer}?" if payer else "Overall denial rate?"
+    response = client.post("/api/assistant", json={"question": question}, headers=auth_headers)
+    assert response.status_code == 200
+    body = response.json()
+    with SessionLocal() as db:
+        rows = db.execute(text("""
+            SELECT to_char(c.service_date, 'YYYY-MM') AS month,
+                   count(*) AS total,
+                   count(*) FILTER (WHERE c.status IN ('paid', 'denied')) AS decided,
+                   count(*) FILTER (WHERE c.status = 'denied') AS denied
+            FROM claims c JOIN payers p ON p.id = c.payer_id
+            WHERE (:payer IS NULL OR p.name = :payer)
+            GROUP BY 1 ORDER BY 1
+        """), {"payer": payer}).all()
+    assert any(row.total > row.decided for row in rows[-6:])
+    assert body["table"] == [{
+        "month": row.month, "decided_claims": row.decided, "denied": row.denied,
+        "denial_rate": f"{row.denied / row.decided:.1%}" if row.decided else "N/A",
+    } for row in rows[-6:]]
+    assert body["chart"]["x"] == [row.month for row in rows]
+    assert body["chart"]["y"] == [row.denied / row.decided if row.decided else None for row in rows]
+    assert "partial" in body["chart"]["note"]
+    assert "denied / decided claims" in body["chart"]["note"]
+
+
+def test_assistant_payer_comparison_rate_reconciles(client, auth_headers):
+    body = client.post("/api/assistant", json={"question": "Which payer denies the most claims?"}, headers=auth_headers).json()
+    assert "decided claims" in body["answer"]
+    for row in body["table"]:
+        assert row["denial_rate"] == f"{row['denied'] / row['decided_claims']:.1%}"
+
+
 def test_assistant_unsupported_breakdown_does_not_switch_metrics(client, auth_headers):
     body = client.post("/api/assistant", json={"question": "Break that down by payer", "context": {
         "last_intent": "top_reasons"

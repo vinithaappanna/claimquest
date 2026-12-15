@@ -51,6 +51,8 @@
   A supported monthly breakdown keeps the payer scope. Ambiguous or unsupported
   follow-ups ask for clarification instead of switching metrics. Context is not
   persisted; Start over clears the current conversation.
+- FR-6b Assistant chart PNGs include their title, synthetic-data label, and
+  applicable caveats. Denial-rate tables show the decided-claims denominator.
 - FR-7 All API routes except /api/health and /api/auth/* require a bearer token.
 
 ## Non-functional requirements
