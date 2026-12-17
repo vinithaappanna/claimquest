@@ -139,6 +139,47 @@ def test_predictions_summary_and_high_risk(client, auth_headers):
     assert all(i["status"] != "pending" for i in hist["items"])
 
 
+
+def test_open_queue_cutoff_count_reconciles_with_tuner(client, auth_headers):
+    tuned = client.get("/api/predictions/threshold?threshold=0.325", headers=auth_headers).json()
+    cutoff = tuned["applied_threshold"]
+    res = client.get("/api/predictions/high-risk", params={"min_risk": cutoff}, headers=auth_headers)
+    assert res.status_code == 200
+    result = res.json()
+    assert result["total"] == tuned["open_queue"]["flagged"]
+    assert all(c["status"] == "pending" and c["risk_score"] >= cutoff for c in result["items"])
+
+
+def test_open_queue_payer_cutoff_and_pages_reconcile_with_claims(client, auth_headers):
+    meta = client.get("/api/meta/filters", headers=auth_headers).json()
+    for payer in meta["payers"]:
+        filters = {"payer_id": payer["id"], "min_risk": 0.002}
+        expected = client.get("/api/claims", params={**filters, "status": "pending", "sort": "risk", "page_size": 100}, headers=auth_headers).json()
+        if expected["total"] >= 2:
+            break
+    else:
+        pytest.fail("Expected a seeded payer with at least two scored pages")
+    for page in (1, 2):
+        res = client.get("/api/predictions/high-risk", params={**filters, "limit": 1, "page": page}, headers=auth_headers)
+        assert res.status_code == 200
+        result = res.json()
+        assert (result["total"], result["page"], result["page_size"]) == (expected["total"], page, 1)
+        assert [c["claim_number"] for c in result["items"]] == [c["claim_number"] for c in expected["items"][page - 1:page]]
+        assert all(c["payer"] == payer["name"] and c["status"] == "pending" for c in result["items"])
+    ended = client.get("/api/predictions/high-risk", params={**filters, "limit": 1, "page": 999}, headers=auth_headers).json()
+    assert ended["items"] == [] and ended["total"] == expected["total"]
+
+
+def test_open_queue_zero_matches(client, auth_headers):
+    empty = client.get("/api/predictions/high-risk?min_risk=1", headers=auth_headers).json()
+    assert empty == {"items": [], "total": 0, "page": 1, "page_size": 20}
+
+
+@pytest.mark.parametrize("query", ["page=0", "payer_id=0", "min_risk=1.1", "scope=history&min_risk=0.25", "scope=history&payer_id=1"])
+def test_open_queue_validates_filters(client, auth_headers, query):
+    assert client.get(f"/api/predictions/high-risk?{query}", headers=auth_headers).status_code == 422
+
+
 def test_simulator_happy_path(client, auth_headers):
     res = client.post("/api/simulator", json={"reductions": {"Eligibility": 0.5}}, headers=auth_headers)
     assert res.status_code == 200

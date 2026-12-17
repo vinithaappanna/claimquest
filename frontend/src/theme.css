@@ -188,16 +188,28 @@ input[type="range"] { width: 100%; accent-color: var(--primary); }
 @media (max-width: 700px) { .appeal-review { grid-template-columns: 1fr; gap: 14px; } }
 
 @media (max-width: 700px) {
-  .layout:has(:is(.claim-detail, .assistant-page)) { display: block; }
-  .layout:has(:is(.claim-detail, .assistant-page)) .sidebar { position: static; width: auto; height: auto; }
-  .layout:has(:is(.claim-detail, .assistant-page)) .nav { display: flex; overflow-x: auto; padding: 4px 10px; }
-  .layout:has(:is(.claim-detail, .assistant-page)) .nav a { white-space: nowrap; }
-  .layout:has(:is(.claim-detail, .assistant-page)) .sidebar-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 16px; }
-  .layout:has(:is(.claim-detail, .assistant-page)) .sidebar-foot button { width: auto; margin: 0; }
-  .layout:has(:is(.claim-detail, .assistant-page)) .main { padding: 16px 12px 40px; }
-  :is(.claim-detail, .assistant-page) .card { padding: 14px; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page)) { display: block; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page)) .sidebar { position: static; width: auto; height: auto; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page)) .nav { display: flex; overflow-x: auto; padding: 4px 10px; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page)) .nav a { white-space: nowrap; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page)) .sidebar-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 16px; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page)) .sidebar-foot button { width: auto; margin: 0; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page)) .main { padding: 16px 12px 40px; }
+  :is(.claim-detail, .assistant-page, .risk-page) .card { padding: 14px; }
   .assistant-page .chat-msg { max-width: 100%; }
   .assistant-page .chat-msg.bot { width: 100%; }
   .claim-detail .grid-2 { grid-template-columns: minmax(0, 1fr); }
   .claim-detail td { overflow-wrap: anywhere; }
+}
+
+.risk-cutoff { display: flex; align-items: center; gap: 6px; min-height: 34px; }
+.risk-queue-table { overflow-x: auto; }
+.risk-claim-number { white-space: nowrap; }
+.risk-scroll-hint { display: none; }
+.risk-page .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.risk-global { min-width: 0; overflow: hidden; }
+@media (max-width: 1000px) { .risk-page .grid-2 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) {
+  .risk-page .pager { flex-wrap: wrap; }
+  .risk-scroll-hint { display: block; }
 }

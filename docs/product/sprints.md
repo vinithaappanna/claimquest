@@ -29,6 +29,14 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.11.0 - 2026-12-17 (filterable open risk queue)
+- Select a payer and browse all matching scored pending claims with pagination.
+  Use the tuner cutoff to narrow the queue or toggle it off to see all scores.
+  The tuner workload itself still covers all payers.
+- Queue tables label billed charges, and already-adjudicated claims remain in a
+  separate retrospective table. The independent holdout remains the headline.
+- Eight added API test cases (90 total); no migrations or model changes.
+
 ### v1.10.0 - 2026-12-15 (assistant chart export and denial-rate denominator)
 - Download Assistant charts as PNGs in the browser. The image includes the chart
   title, synthetic-data label, and any accompanying notes, including partial

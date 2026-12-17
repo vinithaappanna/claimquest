@@ -47,6 +47,9 @@ most are enforced by automated tests (backend/tests/).
   - AC: metrics include precision, recall, F1, ROC-AUC, PR-AUC on a temporal
     split AND an independent-seed holdout, with the development-tuning disclosure (test_ml.metrics_file).
 
+- **D3** As Marcus, I filter the pending queue to my payer and review more than
+  one page without losing the cutoff. History is never included.
+
 ## Epic E: What-if planning
 - **E1** As Marcus, I set reduction targets per denial category and see avoided
   denials, recovered revenue, and rate/time movement.

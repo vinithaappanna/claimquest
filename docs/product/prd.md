@@ -44,6 +44,8 @@
   CQD01/CQD02 documentation denials. Nothing is stored or sent; unsupported
   claims never get a draft.
 - FR-4 Every claim carries a model risk score, band and up to 3 factors.
+- FR-4a The open queue shows only scored pending claims and pages them in risk
+  order. Payer and tuner-cutoff filters are optional and do not alter the model.
 - FR-5 Simulator rejects unknown categories and out-of-range percentages (400).
 - FR-6 Assistant answers are grounded in live aggregations; on LLM failure the
   deterministic engine answers instead (no user-facing error).

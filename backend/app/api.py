@@ -525,36 +525,47 @@ def predictions_threshold(
 @router.get("/predictions/high-risk")
 def high_risk(
     limit: int = Query(20, ge=1, le=100),
-    scope: str = Query("open", pattern="^(open|history)$"),
+    scope: Literal["open", "history"] = "open",
+    page: int = Query(1, ge=1, le=100000),
+    payer_id: int | None = Query(None, ge=1),
+    min_risk: float | None = Query(None, ge=0, le=1),
     db: Session = Depends(get_db),
     _: str = Depends(auth.require_user),
 ):
-    # scope=open: actionable queue of unadjudicated (pending) claims.
-    # scope=history: retrospective scoring of adjudicated claims; the training
-    # window overlaps earlier months of the same dataset, so historical scores
-    # are partly in-sample and illustrative only.
-    status_clause = "c.status = 'pending'" if scope == "open" else "c.status <> 'pending'"
+    # History remains illustrative and does not accept actionable queue filters.
+    if scope == "history" and (payer_id is not None or min_risk is not None):
+        raise HTTPException(422, "Payer and threshold filters apply only to the open queue")
+    clauses = ["c.status = 'pending'" if scope == "open" else "c.status <> 'pending'"]
+    params = {}
+    if payer_id is not None:
+        clauses.append("c.payer_id = :payer_id")
+        params["payer_id"] = payer_id
+    if min_risk is not None:
+        clauses.append("pr.risk_score >= :min_risk")
+        params["min_risk"] = min_risk
+    base = f"""
+        FROM predictions pr JOIN claims c ON c.id = pr.claim_id
+        JOIN payers p ON p.id = c.payer_id
+        JOIN procedures pc ON pc.id = c.procedure_id
+        WHERE {' AND '.join(clauses)}
+    """
+    total = db.execute(text(f"SELECT count(*) {base}"), params).scalar_one()
     rows = db.execute(
-        text(
-            f"""
+        text(f"""
             SELECT c.claim_number, c.service_date, c.status, c.charge_amount::float AS charge,
                    p.name AS payer, pc.description AS procedure, pr.risk_score, pr.risk_band, pr.top_factors
-            FROM predictions pr
-            JOIN claims c ON c.id = pr.claim_id
-            JOIN payers p ON p.id = c.payer_id
-            JOIN procedures pc ON pc.id = c.procedure_id
-            WHERE {status_clause}
-            ORDER BY pr.risk_score DESC LIMIT :lim
-            """
-        ),
-        {"lim": limit},
+            {base}
+            ORDER BY pr.risk_score DESC, c.claim_number ASC
+            LIMIT :lim OFFSET :offset
+        """),
+        {**params, "lim": limit, "offset": (page - 1) * limit},
     ).all()
     items = []
     for r in rows:
         d = dict(r._mapping)
         d["top_factors"] = json.loads(d["top_factors"]) if d["top_factors"] else []
         items.append(d)
-    return {"items": items}
+    return {"items": items, "total": total, "page": page, "page_size": limit}
 
 
 @router.post("/simulator")

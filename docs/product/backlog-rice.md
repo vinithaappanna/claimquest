@@ -16,6 +16,8 @@ Confidence reflects evidence quality. Effort in person-weeks.
 
 Assistant session context shipped 2026-12-13 (v1.9.0), pulled forward from the workflow-depth roadmap. Assistant chart PNG export shipped 2026-12-15 (v1.10.0).
 
+Risk queue filters and pagination shipped 2026-12-17 (v1.11.0). The cutoff is optional and comes from the existing tuner, not the holdout.
+
 ## Shipped in v1.0 (highest RICE first)
 
 | Item | Reach | Impact | Confidence | Effort | RICE | Status |

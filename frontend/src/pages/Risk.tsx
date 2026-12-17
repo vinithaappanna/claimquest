@@ -6,20 +6,31 @@ import { Badge, Card, EmptyState, ErrorState, KpiCard, Loading, fmtMoney, fmtPct
 
 export default function RiskPage() {
   const [summary, setSummary] = useState<any>(null);
-  const [highRisk, setHighRisk] = useState<any>(null);
+  const [queue, setQueue] = useState<{ key: string; result?: any; error?: string } | null>(null);
+  const [payers, setPayers] = useState<{ id: number; name: string }[]>([]);
+  const [payer, setPayer] = useState("");
+  const [page, setPage] = useState(1);
+  const [useCutoff, setUseCutoff] = useState(true);
+  const [retry, setRetry] = useState(0);
   const [retro, setRetro] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tune, setTune] = useState<number>(0.25);
-  const [tuned, setTuned] = useState<any>(null);
+  const [tunedState, setTunedState] = useState<{ requested: number; result?: any; error?: string } | null>(null);
+  const tuned = tunedState?.requested === tune ? tunedState.result : null;
+  const tuneError = tunedState?.requested === tune ? tunedState.error : null;
+  const cutoff: number | undefined = useCutoff ? tuned?.applied_threshold : undefined;
+  const queueKey = JSON.stringify([payer, page, useCutoff, cutoff, retry]);
+  const currentQueue = queue?.key === queueKey ? queue : null;
+  const matches = currentQueue?.result;
 
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
-    Promise.all([api.predictionsSummary(), api.highRisk(25, "open"), api.highRisk(10, "history")])
-      .then(([s, h, r]) => {
+    Promise.all([api.predictionsSummary(), api.filters(), api.highRisk(10, "history")])
+      .then(([s, filters, r]) => {
         setSummary(s);
-        setHighRisk(h);
+        setPayers(filters.payers);
         setRetro(r);
       })
       .catch((e) => setError(e.message))
@@ -29,11 +40,23 @@ export default function RiskPage() {
   useEffect(load, [load]);
 
   useEffect(() => {
+    let active = true;
     const id = setTimeout(() => {
-      api.predictionThreshold(tune).then(setTuned).catch(() => setTuned(null));
+      api.predictionThreshold(tune)
+        .then(result => { if (active) setTunedState({ requested: tune, result }); })
+        .catch(e => { if (active) setTunedState({ requested: tune, error: e.message }); });
     }, 150);
-    return () => clearTimeout(id);
-  }, [tune]);
+    return () => { active = false; clearTimeout(id); };
+  }, [tune, retry]);
+
+  useEffect(() => {
+    if (useCutoff && cutoff === undefined) return;
+    let active = true;
+    api.highRisk(10, "open", { page, payerId: payer, minRisk: cutoff })
+      .then(result => { if (active) setQueue({ key: queueKey, result }); })
+      .catch(e => { if (active) setQueue({ key: queueKey, error: e.message }); });
+    return () => { active = false; };
+  }, [cutoff, page, payer, queueKey, useCutoff]);
 
   if (loading) return <Loading label="Loading risk predictions..." />;
   if (error) return <ErrorState message={error} onRetry={load} />;
@@ -45,7 +68,7 @@ export default function RiskPage() {
   const bands = summary.band_distribution || {};
 
   return (
-    <div>
+    <div className="risk-page">
       <div className="page-head">
         <h2>Risk Predictions</h2>
         <p>
@@ -106,7 +129,7 @@ export default function RiskPage() {
           </div>
         </Card>
 
-        <Card title="Top global risk factors" subtitle="Mean absolute coefficient weight by feature group">
+        <div className="risk-global"><Card title="Top global risk factors" subtitle="Mean absolute coefficient weight by feature group">
           <Plot
             height={300}
             data={[
@@ -120,7 +143,7 @@ export default function RiskPage() {
             ]}
             layout={{ showlegend: false, margin: { l: 210, r: 24, t: 10, b: 40 } }}
           />
-        </Card>
+        </Card></div>
       </div>
 
       <Card
@@ -128,17 +151,17 @@ export default function RiskPage() {
         subtitle="Pick the risk cutoff for flagging claims. Workload is live on pending claims; precision/recall come from the development split only (not the holdout, which is never used to choose thresholds)."
       >
         <div className="field" style={{ maxWidth: 520 }}>
-          <label>Flag pending claims with risk score at or above {tune.toFixed(3)}</label>
+          <label>Preview cutoff: {tune.toFixed(3)}</label>
           <input
             type="range" min={0.05} max={0.6} step={0.025} value={tune}
-            onChange={(e) => setTune(Number(e.target.value))}
+            onChange={(e) => { setTune(Number(e.target.value)); if (useCutoff) setPage(1); }}
             aria-label="Risk threshold"
           />
         </div>
         {tuned ? (
           <div className="kpi-grid" style={{ marginTop: 12 }}>
             <KpiCard
-              label="Open claims flagged"
+              label="All payers: open claims flagged"
               value={`${tuned.open_queue.flagged.toLocaleString()} of ${tuned.open_queue.pending_total.toLocaleString()}`}
               sub={`${fmtPct(tuned.open_queue.flagged_share)} of the pending queue`}
             />
@@ -159,37 +182,63 @@ export default function RiskPage() {
             />
           </div>
         ) : (
-          <p className="footnote">Loading threshold view...</p>
+          <p className="footnote" role="status">{tuneError ? "Threshold view unavailable. You can still show all scores in the queue." : "Loading threshold view..."}</p>
         )}
         <p className="footnote">
-          Moving the slider changes only this view; it does not retrain the model, change stored scores or bands, or make
+          The slider previews workload and can filter the open queue below. It does not retrain the model, change stored scores or bands, or make
           any coverage decision. Synthetic data.
         </p>
       </Card>
 
       <Card
         title="Actionable open queue"
-        subtitle="Unadjudicated (pending) claims ranked by predicted risk, with per-claim explanations"
+        subtitle="Synthetic scored pending claims, ranked for documentation review. No coverage or care decisions."
       >
-        <div style={{ overflowX: "auto" }}>
+        <div className="risk-queue" aria-label="Open queue results">
+          <div className="filter-bar">
+            <div className="field">
+              <label htmlFor="queue-payer">Queue payer</label>
+              <select id="queue-payer" value={payer} onChange={e => { setPayer(e.target.value); setPage(1); }}>
+                <option value="">All payers</option>
+                {payers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </div>
+            <label className="risk-cutoff"><input type="checkbox" checked={useCutoff} onChange={e => { setUseCutoff(e.target.checked); setPage(1); }} /> Use tuner cutoff</label>
+          </div>
+          <p className="footnote" role="status">
+            {useCutoff ? (cutoff === undefined ? "Waiting for tuner cutoff" : `Score at or above ${cutoff.toFixed(3)} (${fmtPct(cutoff, 1)})`) : "All scored pending claims"}
+            {matches ? ` · ${matches.total.toLocaleString()} matching` : ""}. Billed charges are not collectible revenue.
+          </p>
+          {currentQueue?.error || (useCutoff && tuneError) ? (
+            <ErrorState message={currentQueue?.error ?? tuneError ?? "Queue unavailable"} onRetry={() => setRetry(n => n + 1)} />
+          ) : !matches ? (
+            <Loading label="Loading open queue..." />
+          ) : matches.total === 0 ? (
+            <EmptyState title="No pending claims match" hint="Choose another payer, lower the cutoff, or turn the cutoff off." />
+          ) : <>
+        <p className="footnote risk-scroll-hint">Scroll the table for payer, procedure, billed charge and risk factors.</p>
+        <div className="risk-queue-table" tabIndex={0} role="region" aria-label="Scrollable queue table">
           <table className="data">
             <thead>
               <tr>
                 <th>Claim #</th>
+                <th>Risk</th>
                 <th>Service date</th>
                 <th>Status</th>
                 <th>Payer</th>
                 <th>Procedure</th>
-                <th style={{ textAlign: "right" }}>Charge</th>
-                <th>Risk</th>
+                <th style={{ textAlign: "right" }}>Billed charge</th>
                 <th>Top factors</th>
               </tr>
             </thead>
             <tbody>
-              {highRisk.items.map((c: any) => (
+              {matches.items.map((c: any) => (
                 <tr key={c.claim_number}>
                   <td>
-                    <Link to={`/claims/${c.claim_number}`}>{c.claim_number}</Link>
+                    <Link className="risk-claim-number" to={`/claims/${c.claim_number}`}>{c.claim_number}</Link>
+                  </td>
+                  <td>
+                    <Badge tone={riskTone(c.risk_band)}>{fmtPct(c.risk_score, 1)}</Badge>
                   </td>
                   <td>{c.service_date}</td>
                   <td>
@@ -198,9 +247,6 @@ export default function RiskPage() {
                   <td>{c.payer}</td>
                   <td>{c.procedure.length > 34 ? c.procedure.slice(0, 34) + "…" : c.procedure}</td>
                   <td style={{ textAlign: "right" }}>{fmtMoney(c.charge)}</td>
-                  <td>
-                    <Badge tone={riskTone(c.risk_band)}>{(c.risk_score * 100).toFixed(0)}%</Badge>
-                  </td>
                   <td style={{ fontSize: 12.5 }}>
                     {(c.top_factors || []).slice(0, 2).map((f: any) => f.factor).join(" · ")}
                   </td>
@@ -208,6 +254,13 @@ export default function RiskPage() {
               ))}
             </tbody>
           </table>
+        </div>
+        <div className="pager" aria-label="Open queue pagination">
+          <button className="btn btn-secondary" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button>
+          <span>Page {page} of {Math.ceil(matches.total / matches.page_size)}</span>
+          <button className="btn btn-secondary" disabled={page * matches.page_size >= matches.total} onClick={() => setPage(p => p + 1)}>Next</button>
+        </div>
+        </>}
         </div>
       </Card>
 
@@ -228,7 +281,7 @@ export default function RiskPage() {
                 <th>Service date</th>
                 <th>Status</th>
                 <th>Payer</th>
-                <th style={{ textAlign: "right" }}>Charge</th>
+                <th style={{ textAlign: "right" }}>Billed charge</th>
                 <th>Risk</th>
               </tr>
             </thead>

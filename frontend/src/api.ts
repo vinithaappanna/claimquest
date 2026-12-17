@@ -103,8 +103,15 @@ export const api = {
   payerDetail: (id: number) => request<any>(`/payers/${id}`),
   predictionsSummary: () => request<any>("/predictions/summary"),
   predictionThreshold: (t: number) => request<any>(`/predictions/threshold?threshold=${t}`),
-  highRisk: (limit = 20, scope: "open" | "history" = "open") =>
-    request<any>(`/predictions/high-risk?limit=${limit}&scope=${scope}`),
+  highRisk: (limit = 20, scope: "open" | "history" = "open", filters?: { page: number; payerId: string; minRisk?: number }) => {
+    const qs = new URLSearchParams({ limit: String(limit), scope });
+    if (filters) {
+      qs.set("page", String(filters.page));
+      if (filters.payerId) qs.set("payer_id", filters.payerId);
+      if (filters.minRisk !== undefined) qs.set("min_risk", String(filters.minRisk));
+    }
+    return request<any>(`/predictions/high-risk?${qs}`);
+  },
   simulate: (reductions: Record<string, number>) =>
     request<any>("/simulator", { method: "POST", body: JSON.stringify({ reductions }) }),
   assistantSuggestions: () => request<{ questions: string[] }>("/assistant/suggestions"),
