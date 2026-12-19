@@ -170,6 +170,29 @@ def test_open_queue_payer_cutoff_and_pages_reconcile_with_claims(client, auth_he
     assert ended["items"] == [] and ended["total"] == expected["total"]
 
 
+@pytest.mark.parametrize("cutoff", [0, 0.275])
+def test_risk_queue_handoff_preserves_live_worklist_matches(client, auth_headers, viewer_headers, cutoff):
+    payers = client.get("/api/meta/filters", headers=auth_headers).json()["payers"]
+    payer_id = next(p["id"] for p in payers if p["name"] == "Allegiant Health")
+    filters = {"status": "pending", "payer_id": payer_id, "min_risk": cutoff}
+    queue = client.get("/api/predictions/high-risk", params={"limit": 100, "payer_id": payer_id, "min_risk": cutoff}, headers=auth_headers).json()
+    explorer = client.get("/api/claims", params={**filters, "sort": "risk", "page_size": 100}, headers=viewer_headers).json()
+    assert explorer["total"] == queue["total"] > 0
+    assert [r["claim_number"] for r in explorer["items"]] == [r["claim_number"] for r in queue["items"]]
+    draft = {"name": f"Queue parity {cutoff}", "filters": filters}
+    assert client.post("/api/worklists", json=draft, headers=viewer_headers).status_code == 403
+    res = client.post("/api/worklists", json=draft, headers=auth_headers)
+    assert res.status_code == 201
+    saved = res.json()
+    try:
+        visible = client.get("/api/worklists", headers=viewer_headers).json()["items"]
+        item = next(i for i in visible if i["id"] == saved["id"])
+        assert item["claims"] == queue["total"]
+        assert item["filters"] == filters
+    finally:
+        assert client.delete(f"/api/worklists/{saved['id']}", headers=auth_headers).status_code == 204
+
+
 def test_open_queue_zero_matches(client, auth_headers):
     empty = client.get("/api/predictions/high-risk?min_risk=1", headers=auth_headers).json()
     assert empty == {"items": [], "total": 0, "page": 1, "page_size": 20}

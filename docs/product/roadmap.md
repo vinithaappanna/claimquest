@@ -11,6 +11,7 @@
 - CSV export (#2) and payer scorecard drill-down (#3).
 - Assistant follow-up context shipped early in v1.9.0. Assistant chart PNG export shipped 2026-12-15 (v1.10.0).
 - Risk queue: payer filter, optional tuner cutoff, and pagination shipped in v1.11.0.
+- Risk-to-Explorer handoff for saved queue filters and CSV shipped in v1.12.0.
 - Model: per-payer calibration table in the model card.
 - Milestone: an analyst can run a full week of denial work inside ClaimQuest.
 

@@ -18,6 +18,8 @@ Assistant session context shipped 2026-12-13 (v1.9.0), pulled forward from the w
 
 Risk queue filters and pagination shipped 2026-12-17 (v1.11.0). The cutoff is optional and comes from the existing tuner, not the holdout.
 
+Open risk results now transfer into Explorer for saved worklists and CSV (v1.12.0, 2026-12-19).
+
 ## Shipped in v1.0 (highest RICE first)
 
 | Item | Reach | Impact | Confidence | Effort | RICE | Status |

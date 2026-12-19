@@ -23,6 +23,8 @@ export default function RiskPage() {
   const queueKey = JSON.stringify([payer, page, useCutoff, cutoff, retry]);
   const currentQueue = queue?.key === queueKey ? queue : null;
   const matches = currentQueue?.result;
+  const explorerQuery = new URLSearchParams({ status: "pending", min_risk: String(cutoff ?? 0), sort: "risk" });
+  if (payer) explorerQuery.set("payer_id", payer);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -209,6 +211,10 @@ export default function RiskPage() {
             {useCutoff ? (cutoff === undefined ? "Waiting for tuner cutoff" : `Score at or above ${cutoff.toFixed(3)} (${fmtPct(cutoff, 1)})`) : "All scored pending claims"}
             {matches ? ` · ${matches.total.toLocaleString()} matching` : ""}. Billed charges are not collectible revenue.
           </p>
+          {matches && <div className="queue-handoff">
+            <Link className="btn btn-secondary" to={`/claims?${explorerQuery}`}>Open matching claims in Explorer</Link>
+            <p className="footnote">Opens the full filtered queue. Analysts can save these exact filters as a worklist or export CSV.</p>
+          </div>}
           {currentQueue?.error || (useCutoff && tuneError) ? (
             <ErrorState message={currentQueue?.error ?? tuneError ?? "Queue unavailable"} onRetry={() => setRetry(n => n + 1)} />
           ) : !matches ? (

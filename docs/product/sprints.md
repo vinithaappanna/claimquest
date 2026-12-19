@@ -29,6 +29,15 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.12.0 - 2026-12-19 (risk queue to Explorer worklists)
+- Open the full matching pending queue in Explorer, highest risk first, with the
+  same payer and exact cutoff. With the cutoff off, keep scored claims only.
+- Analysts can save those filters as a worklist or export CSV. Worklists store
+  the fixed cutoff, not the tuner setting, row order, or a snapshot of claim IDs.
+  Viewers can inspect results without gaining write or export permissions.
+- Explorer displays non-preset cutoffs, including saved ones. Two added API
+  cases (92 total) check matching counts and order, and existing permissions.
+
 ### v1.11.0 - 2026-12-17 (filterable open risk queue)
 - Select a payer and browse all matching scored pending claims with pagination.
   Use the tuner cutoff to narrow the queue or toggle it off to see all scores.

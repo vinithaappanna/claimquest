@@ -50,6 +50,10 @@ most are enforced by automated tests (backend/tests/).
 - **D3** As Marcus, I filter the pending queue to my payer and review more than
   one page without losing the cutoff. History is never included.
 
+- **D4** As Marcus, I can open the same queue in Explorer and save it for later.
+  - AC: pending status, selected payer, and exact threshold persist in the worklist.
+  - AC: when the cutoff is off, the transfer still includes scored claims only.
+
 ## Epic E: What-if planning
 - **E1** As Marcus, I set reduction targets per denial category and see avoided
   denials, recovered revenue, and rate/time movement.

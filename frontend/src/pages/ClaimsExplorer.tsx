@@ -4,6 +4,13 @@ import { api, exportClaimsCsv } from "../api";
 import { useAuth } from "../auth";
 import { Badge, Card, EmptyState, ErrorState, Loading, fmtMoney, riskTone, statusTone } from "../components/ui";
 
+const RISK_PRESETS = ["", "0", "0.18", "0.35"];
+function normalizeRisk(value: unknown): string {
+  if (value === null || value === undefined || String(value).trim() === "") return "";
+  const risk = Number(value);
+  return Number.isFinite(risk) && risk >= 0 && risk <= 1 ? String(risk) : "";
+}
+
 export default function ClaimsExplorerPage() {
   const { role } = useAuth();
   const canWrite = role === "analyst";
@@ -17,7 +24,8 @@ export default function ClaimsExplorerPage() {
   const [status, setStatus] = useState(searchParams.get("status") || "");
   const [payerId, setPayerId] = useState(searchParams.get("payer_id") || "");
   const [category, setCategory] = useState(searchParams.get("category") || "");
-  const [minRisk, setMinRisk] = useState(searchParams.get("min_risk") || "");
+  const [minRisk, setMinRisk] = useState(normalizeRisk(searchParams.get("min_risk")));
+  const [sort, setSort] = useState(searchParams.get("sort") === "risk" ? "risk" : "service_date");
   const [page, setPage] = useState(Number(searchParams.get("page") || 1));
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -40,7 +48,7 @@ export default function ClaimsExplorerPage() {
     setStatus(f.status || "");
     setPayerId(f.payer_id ? String(f.payer_id) : "");
     setCategory(f.category || "");
-    setMinRisk(f.min_risk !== undefined && f.min_risk !== "" ? String(f.min_risk) : "");
+    setMinRisk(normalizeRisk(f.min_risk));
     setPage(1);
     setActiveListId(String(wl.id));
   };
@@ -73,12 +81,13 @@ export default function ClaimsExplorerPage() {
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
-    api
-      .claims({ search, status, payer_id: payerId, category, min_risk: minRisk, page, page_size: 25 })
-      .then(setData)
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, [search, status, payerId, category, minRisk, page]);
+    let active = true;
+    api.claims({ search, status, payer_id: payerId, category, min_risk: minRisk, sort, page, page_size: 25 })
+      .then(result => { if (active) setData(result); })
+      .catch(e => { if (active) setError(e.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [search, status, payerId, category, minRisk, sort, page]);
 
   useEffect(() => {
     const params: Record<string, string> = {};
@@ -87,9 +96,10 @@ export default function ClaimsExplorerPage() {
     if (payerId) params.payer_id = payerId;
     if (category) params.category = category;
     if (minRisk) params.min_risk = minRisk;
+    if (sort === "risk") params.sort = sort;
     if (page > 1) params.page = String(page);
     setSearchParams(params, { replace: true });
-    load();
+    return load();
   }, [load]);
 
   const currentFilters = useMemo(() => {
@@ -121,7 +131,7 @@ export default function ClaimsExplorerPage() {
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
 
   return (
-    <div>
+    <div className="claims-explorer">
       <div className="page-head">
         <h2>Claims Explorer</h2>
         <p>Search, filter and drill into individual claims.</p>
@@ -130,8 +140,8 @@ export default function ClaimsExplorerPage() {
       <Card>
         <div className="filter-bar" style={{ marginBottom: 10 }}>
           <div className="field" style={{ minWidth: 260 }}>
-            <label>Worklists</label>
-            <select
+            <label htmlFor="claim-worklist">Worklists</label>
+            <select id="claim-worklist"
               value={worklistSelectValue}
               onChange={(e) => { if (e.target.value && e.target.value !== "__modified") applyWorklist(e.target.value); }}
             >
@@ -212,11 +222,20 @@ export default function ClaimsExplorerPage() {
             </select>
           </div>
           <div className="field">
-            <label>Min denial risk</label>
-            <select value={minRisk} onChange={(e) => applyFilter(setMinRisk)(e.target.value)}>
-              <option value="">Any</option>
-              <option value="0.18">Medium+</option>
-              <option value="0.35">High only</option>
+            <label htmlFor="claim-min-risk">Min denial risk</label>
+            <select id="claim-min-risk" value={minRisk} onChange={(e) => applyFilter(setMinRisk)(e.target.value)}>
+              <option value="">Any score or unscored</option>
+              <option value="0">Scored only</option>
+              <option value="0.18">At least 18%</option>
+              <option value="0.35">At least 35%</option>
+              {!RISK_PRESETS.includes(minRisk) && <option value={minRisk}>At least {(Number(minRisk) * 100).toLocaleString("en-US", { maximumFractionDigits: 12 })}%</option>}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="claim-sort">Sort order</label>
+            <select id="claim-sort" value={sort} onChange={e => { setSort(e.target.value === "risk" ? "risk" : "service_date"); setPage(1); }}>
+              <option value="service_date">Newest service date</option>
+              <option value="risk">Highest denial risk</option>
             </select>
           </div>
           <button
@@ -227,6 +246,7 @@ export default function ClaimsExplorerPage() {
               setPayerId("");
               setCategory("");
               setMinRisk("");
+              setSort("service_date");
               setPage(1);
               setActiveListId(null);
             }}
@@ -285,7 +305,7 @@ export default function ClaimsExplorerPage() {
                     <th>Payer</th>
                     <th>Provider</th>
                     <th>Procedure</th>
-                    <th style={{ textAlign: "right" }}>Charge</th>
+                    <th style={{ textAlign: "right" }}>Billed charge</th>
                     <th style={{ textAlign: "right" }}>Paid</th>
                     <th>Denial risk</th>
                   </tr>
