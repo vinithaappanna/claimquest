@@ -24,6 +24,37 @@ def test_claims_export_respects_filters(client, auth_headers):
     assert rows2 and all(float(r["risk_score"]) >= 0.35 for r in rows2)
 
 
+
+def test_service_date_worklist_and_csv_match_explorer(client, auth_headers):
+    first = client.get("/api/claims?page_size=1", headers=auth_headers).json()["items"][0]
+    day = first["service_date"]
+    filters = {"from": day, "to": day}
+    explorer = client.get("/api/claims", params={**filters, "page_size": 100}, headers=auth_headers).json()
+    assert 0 < explorer["total"] <= 100
+    exported = client.get("/api/claims/export", params=filters, headers=auth_headers)
+    assert exported.status_code == 200
+    rows = list(csv.DictReader(io.StringIO(exported.text)))
+    assert all(row["service_date"] == day for row in rows)
+    assert [row["claim_number"] for row in rows] == [row["claim_number"] for row in explorer["items"]]
+    saved = client.post("/api/worklists", json={"name": "Same service date", "filters": filters}, headers=auth_headers)
+    assert saved.status_code == 201
+    wid = saved.json()["id"]
+    try:
+        item = next(x for x in client.get("/api/worklists", headers=auth_headers).json()["items"] if x["id"] == wid)
+        assert item["filters"] == filters and item["claims"] == explorer["total"]
+    finally:
+        assert client.delete(f"/api/worklists/{wid}", headers=auth_headers).status_code == 204
+
+
+@pytest.mark.parametrize("path", ["/api/claims", "/api/claims/export", "/api/worklists"])
+def test_reversed_service_dates_are_rejected(client, auth_headers, path):
+    dates = {"from": "2026-11-28", "to": "2026-11-27"}
+    res = (client.post(path, json={"name": "Reversed service dates", "filters": dates}, headers=auth_headers)
+           if path.endswith("/worklists") else client.get(path, params=dates, headers=auth_headers))
+    assert res.status_code == 400
+    assert "on or before" in res.json()["detail"]
+
+
 def test_claims_export_cap_headers(client, auth_headers, monkeypatch):
     # The cap notification path: when results hit EXPORT_ROW_CAP, the response
     # advertises the truncation that the UI surfaces as a visible notice.

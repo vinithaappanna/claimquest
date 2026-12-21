@@ -43,6 +43,8 @@
 - FR-3a Analysts can preview a deterministic, synthetic-only appeal draft for
   CQD01/CQD02 documentation denials. Nothing is stored or sent; unsupported
   claims never get a draft.
+- FR-3a Explorer, worklists, and CSV use the same inclusive service-date bounds.
+  Reversed bounds are rejected rather than returning misleading empty results.
 - FR-4 Every claim carries a model risk score, band and up to 3 factors.
 - FR-4a The open queue shows only scored pending claims and pages them in risk
   order. Payer and tuner-cutoff filters are optional and do not alter the model.

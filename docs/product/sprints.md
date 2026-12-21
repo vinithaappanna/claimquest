@@ -29,6 +29,14 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.13.0 - 2026-12-21 (service-date filters and recovery)
+- Filter Claims Explorer by an inclusive start or end service date, or both.
+  URLs, saved worklists, and CSV use the same date bounds.
+- Reversed ranges get an actionable error instead of empty results. An Explorer
+  URL with a page beyond the filtered results returns to the last available page.
+  Explorer shows the synthetic data cutoff and flags that the latest month may be partial.
+- Four added API cases (96 total); no model or schema changes.
+
 ### v1.12.0 - 2026-12-19 (risk queue to Explorer worklists)
 - Open the full matching pending queue in Explorer, highest risk first, with the
   same payer and exact cutoff. With the cutoff off, keep scored claims only.

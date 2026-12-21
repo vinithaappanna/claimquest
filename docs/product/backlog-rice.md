@@ -20,6 +20,8 @@ Risk queue filters and pagination shipped 2026-12-17 (v1.11.0). The cutoff is op
 
 Open risk results now transfer into Explorer for saved worklists and CSV (v1.12.0, 2026-12-19).
 
+Explorer service-date filters and invalid-range recovery shipped 2026-12-21 (v1.13.0).
+
 ## Shipped in v1.0 (highest RICE first)
 
 | Item | Reach | Impact | Confidence | Effort | RICE | Status |

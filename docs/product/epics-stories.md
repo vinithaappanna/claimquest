@@ -38,6 +38,10 @@ most are enforced by automated tests (backend/tests/).
 - **C2** As Marcus, I compare payers and procedure categories by denial rate.
   - AC: payer and category tables include claims, denied and rate; charts render in the UI.
 
+- **C3** As Priya, I filter by service date and reopen the exact range later.
+  - AC: Explorer URL, named worklist, and CSV retain the same bounds.
+  - AC: reversed bounds prompt correction; an out-of-range page recovers.
+
 ## Epic D: Denial-risk prediction
 - **D1** As Dana, I see every claim scored with a band and the top factors, so I
   trust and act on the ranking.

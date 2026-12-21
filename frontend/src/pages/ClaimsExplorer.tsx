@@ -25,8 +25,14 @@ export default function ClaimsExplorerPage() {
   const [payerId, setPayerId] = useState(searchParams.get("payer_id") || "");
   const [category, setCategory] = useState(searchParams.get("category") || "");
   const [minRisk, setMinRisk] = useState(normalizeRisk(searchParams.get("min_risk")));
+  const [from, setFrom] = useState(searchParams.get("from") || "");
+  const [to, setTo] = useState(searchParams.get("to") || "");
+  const invalidRange = !!from && !!to && from > to;
   const [sort, setSort] = useState(searchParams.get("sort") === "risk" ? "risk" : "service_date");
-  const [page, setPage] = useState(Number(searchParams.get("page") || 1));
+  const [page, setPage] = useState(() => {
+    const n = Number(searchParams.get("page"));
+    return Number.isSafeInteger(n) && n >= 1 ? n : 1;
+  });
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [worklists, setWorklists] = useState<any[]>([]);
@@ -49,21 +55,29 @@ export default function ClaimsExplorerPage() {
     setPayerId(f.payer_id ? String(f.payer_id) : "");
     setCategory(f.category || "");
     setMinRisk(normalizeRisk(f.min_risk));
+    setFrom(f.from || "");
+    setTo(f.to || "");
     setPage(1);
     setActiveListId(String(wl.id));
   };
 
+  const currentFilters = useMemo(() => {
+    const f: Record<string, string | number> = {};
+    if (search) f.search = search;
+    if (status) f.status = status;
+    if (payerId) f.payer_id = Number(payerId);
+    if (category) f.category = category;
+    if (from) f.from = from;
+    if (to) f.to = to;
+    if (minRisk) f.min_risk = Number(minRisk);
+    return f;
+  }, [search, status, payerId, category, from, to, minRisk]);
+
   const saveWorklist = async () => {
     const name = listName.trim();
-    if (!name) return;
-    const filters: Record<string, unknown> = {};
-    if (search) filters.search = search;
-    if (status) filters.status = status;
-    if (payerId) filters.payer_id = Number(payerId);
-    if (category) filters.category = category;
-    if (minRisk) filters.min_risk = Number(minRisk);
+    if (!name || invalidRange) return;
     try {
-      const created = await api.createWorklist(name, filters);
+      const created = await api.createWorklist(name, currentFilters);
       setNotice(`Saved worklist \"${name}\". It is now the active worklist.`);
       setListName("");
       setSavingList(false);
@@ -79,38 +93,28 @@ export default function ClaimsExplorerPage() {
   }, []);
 
   const load = useCallback(() => {
+    if (invalidRange) return;
     setLoading(true);
     setError(null);
     let active = true;
-    api.claims({ search, status, payer_id: payerId, category, min_risk: minRisk, sort, page, page_size: 25 })
-      .then(result => { if (active) setData(result); })
-      .catch(e => { if (active) setError(e.message); })
-      .finally(() => { if (active) setLoading(false); });
+    api.claims({ ...currentFilters, sort, page, page_size: 25 })
+      .then(result => {
+        if (!active) return;
+        const last = Math.max(1, Math.ceil(result.total / result.page_size));
+        if (page > last) setPage(last);
+        else { setData(result); setLoading(false); }
+      })
+      .catch(e => { if (active) { setError(e.message); setLoading(false); } });
     return () => { active = false; };
-  }, [search, status, payerId, category, minRisk, sort, page]);
+  }, [currentFilters, invalidRange, sort, page]);
 
   useEffect(() => {
-    const params: Record<string, string> = {};
-    if (search) params.search = search;
-    if (status) params.status = status;
-    if (payerId) params.payer_id = payerId;
-    if (category) params.category = category;
-    if (minRisk) params.min_risk = minRisk;
+    const params = Object.fromEntries(Object.entries(currentFilters).map(([key, value]) => [key, String(value)]));
     if (sort === "risk") params.sort = sort;
     if (page > 1) params.page = String(page);
     setSearchParams(params, { replace: true });
     return load();
   }, [load]);
-
-  const currentFilters = useMemo(() => {
-    const f: Record<string, unknown> = {};
-    if (search) f.search = search;
-    if (status) f.status = status;
-    if (payerId) f.payer_id = Number(payerId);
-    if (category) f.category = category;
-    if (minRisk) f.min_risk = Number(minRisk);
-    return f;
-  }, [search, status, payerId, category, minRisk]);
 
   const filtersEqual = (a: Record<string, unknown>, b: Record<string, unknown>) => {
     const ka = Object.keys(a);
@@ -171,12 +175,12 @@ export default function ClaimsExplorerPage() {
                   onChange={(e) => setListName(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter") saveWorklist(); }}
                 />
-                <button className="btn btn-primary" onClick={saveWorklist}>Save</button>
+                <button className="btn btn-primary" disabled={invalidRange || !listName.trim()} onClick={saveWorklist}>Save</button>
                 <button className="btn btn-secondary" onClick={() => { setSavingList(false); setListName(""); }}>Cancel</button>
               </div>
             </div>
           ) : (
-            <button className="btn btn-secondary" onClick={() => setSavingList(true)}>
+            <button className="btn btn-secondary" disabled={invalidRange} onClick={() => setSavingList(true)}>
               Save current filters as worklist
             </button>
           )}
@@ -238,6 +242,14 @@ export default function ClaimsExplorerPage() {
               <option value="risk">Highest denial risk</option>
             </select>
           </div>
+          <div className="field">
+            <label htmlFor="claim-service-from">Service date from</label>
+            <input id="claim-service-from" type="date" value={from} onChange={e => applyFilter(setFrom)(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="claim-service-to">Service date to</label>
+            <input id="claim-service-to" type="date" value={to} onChange={e => applyFilter(setTo)(e.target.value)} />
+          </div>
           <button
             className="btn btn-secondary"
             onClick={() => {
@@ -246,6 +258,8 @@ export default function ClaimsExplorerPage() {
               setPayerId("");
               setCategory("");
               setMinRisk("");
+              setFrom("");
+              setTo("");
               setSort("service_date");
               setPage(1);
               setActiveListId(null);
@@ -255,20 +269,20 @@ export default function ClaimsExplorerPage() {
           </button>
           <button
             className="btn btn-secondary"
-            disabled={exporting || !canWrite}
+            disabled={exporting || !canWrite || invalidRange}
             title={canWrite ? "Download the current filter set as CSV (up to 10,000 rows)" : "CSV export needs the analyst role"}
             onClick={async () => {
               setExporting(true);
               setNotice(null);
               try {
-                const { rowCount, capped } = await exportClaimsCsv({ search, status, payer_id: payerId, category, min_risk: minRisk });
+                const { rowCount, capped } = await exportClaimsCsv(currentFilters);
                 if (capped)
                   setNotice(
                     `Export truncated at the 10,000-row cap - the CSV holds the ${(rowCount ?? 10000).toLocaleString()} most recent matching claims. Refine the filters to export the rest.`
                   );
                 else if (rowCount !== null) setNotice(`Exported ${rowCount.toLocaleString()} claims to CSV.`);
               } catch (e: any) {
-                setError(e.message);
+                setNotice(`Could not export CSV: ${e.message}`);
               } finally {
                 setExporting(false);
               }
@@ -287,7 +301,11 @@ export default function ClaimsExplorerPage() {
           </div>
         )}
 
-        {loading ? (
+        {meta?.date_range?.max && <p className="footnote">Synthetic service-date data through {meta.date_range.max}. The latest month may be partial.</p>}
+
+        {invalidRange ? (
+          <div role="alert"><EmptyState title="Check the service dates" hint="The from date must be on or before the to date. Change either date to see results." /></div>
+        ) : loading ? (
           <Loading label="Loading claims..." />
         ) : error ? (
           <ErrorState message={error} onRetry={load} />

@@ -138,6 +138,11 @@ CLAIMS_FROM = """
 """
 
 
+def _validate_service_range(from_d: date | None, to_d: date | None) -> None:
+    if from_d and to_d and from_d > to_d:
+        raise HTTPException(400, "Service date from must be on or before service date to")
+
+
 @router.get("/claims")
 def list_claims(
     search: str | None = Query(None, max_length=80),
@@ -154,6 +159,7 @@ def list_claims(
     db: Session = Depends(get_db),
     _: str = Depends(auth.require_user),
 ):
+    _validate_service_range(from_d, to_d)
     clauses, params = claim_filter_clauses(search, status, payer_id, category, from_d, to_d, min_risk)
     where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
     order_col = CLAIM_SORTS.get(sort, "c.service_date")
@@ -199,6 +205,7 @@ def export_claims(
 ):
     """CSV export of the current explorer filter set. Capped at 10,000 rows
     (documented in the UI); the cap keeps exports fast and files manageable."""
+    _validate_service_range(from_d, to_d)
     clauses, params = claim_filter_clauses(search, status, payer_id, category, from_d, to_d, min_risk)
     where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
     rows = db.execute(
@@ -310,7 +317,8 @@ def create_worklist(body: WorklistIn, db: Session = Depends(get_db), actor: str 
     unknown = set(body.filters) - WORKLIST_FILTER_KEYS
     if unknown:
         raise HTTPException(400, f"unknown filter keys: {sorted(unknown)}")
-    _worklist_clauses(body.filters)  # validates values
+    _, params = _worklist_clauses(body.filters)  # validates values
+    _validate_service_range(params.get("from_d"), params.get("to_d"))
     name = body.name.strip()
     exists = db.execute(text("SELECT 1 FROM worklists WHERE lower(name) = lower(:n)"), {"n": name}).scalar()
     if exists:
