@@ -102,6 +102,7 @@ def claim_filter_clauses(
     from_d: date | None,
     to_d: date | None,
     min_risk: float | None,
+    denial_code: str | None = None,
 ) -> tuple[list[str], dict]:
     clauses, params = [], {}
     if search:
@@ -125,6 +126,9 @@ def claim_filter_clauses(
     if min_risk is not None:
         clauses.append("pr.risk_score >= :min_risk")
         params["min_risk"] = min_risk
+    if denial_code:
+        clauses.append("c.denial_reason_id = (SELECT id FROM denial_reasons WHERE code = :denial_code)")
+        params["denial_code"] = denial_code
     return clauses, params
 
 
@@ -152,6 +156,7 @@ def list_claims(
     from_d: date | None = Query(None, alias="from"),
     to_d: date | None = Query(None, alias="to"),
     min_risk: float | None = Query(None, ge=0, le=1),
+    denial_code: str | None = Query(None, max_length=12),
     sort: str = Query("service_date"),
     order: Literal["asc", "desc"] = "desc",
     page: int = Query(1, ge=1),
@@ -160,7 +165,7 @@ def list_claims(
     _: str = Depends(auth.require_user),
 ):
     _validate_service_range(from_d, to_d)
-    clauses, params = claim_filter_clauses(search, status, payer_id, category, from_d, to_d, min_risk)
+    clauses, params = claim_filter_clauses(search, status, payer_id, category, from_d, to_d, min_risk, denial_code)
     where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
     order_col = CLAIM_SORTS.get(sort, "c.service_date")
 
@@ -200,13 +205,14 @@ def export_claims(
     from_d: date | None = Query(None, alias="from"),
     to_d: date | None = Query(None, alias="to"),
     min_risk: float | None = Query(None, ge=0, le=1),
+    denial_code: str | None = Query(None, max_length=12),
     db: Session = Depends(get_db),
     actor: str = Depends(auth.require_analyst),
 ):
     """CSV export of the current explorer filter set. Capped at 10,000 rows
     (documented in the UI); the cap keeps exports fast and files manageable."""
     _validate_service_range(from_d, to_d)
-    clauses, params = claim_filter_clauses(search, status, payer_id, category, from_d, to_d, min_risk)
+    clauses, params = claim_filter_clauses(search, status, payer_id, category, from_d, to_d, min_risk, denial_code)
     where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
     rows = db.execute(
         text(
@@ -228,7 +234,7 @@ def export_claims(
     applied = {k: v for k, v in {
         "search": search, "status": status, "payer_id": payer_id, "category": category,
         "from": from_d.isoformat() if from_d else None, "to": to_d.isoformat() if to_d else None,
-        "min_risk": min_risk,
+        "min_risk": min_risk, "denial_code": denial_code,
     }.items() if v not in (None, "")}
     _audit(db, actor, "claims.export", {"filters": applied, "rows": len(rows), "capped": len(rows) >= EXPORT_ROW_CAP})
 
@@ -272,7 +278,7 @@ def _audit(db: Session, actor: str, action: str, detail: dict) -> None:
     db.commit()
 
 
-WORKLIST_FILTER_KEYS = {"search", "status", "payer_id", "category", "from", "to", "min_risk"}
+WORKLIST_FILTER_KEYS = {"search", "status", "payer_id", "category", "from", "to", "min_risk", "denial_code"}
 
 
 def _worklist_clauses(filters: dict) -> tuple[list[str], dict]:
@@ -291,6 +297,7 @@ def _worklist_clauses(filters: dict) -> tuple[list[str], dict]:
     return claim_filter_clauses(
         filters.get("search") or None, status, payer_id,
         filters.get("category") or None, from_d, to_d, min_risk,
+        str(filters["denial_code"])[:12] if filters.get("denial_code") else None,
     )
 
 
@@ -442,13 +449,23 @@ def digest_preview(db: Session = Depends(get_db), _: str = Depends(auth.require_
 
 
 @router.get("/denials/summary")
-def denials_summary(db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
+def denials_summary(
+    payer_id: int | None = Query(None, ge=1),
+    from_d: date | None = Query(None, alias="from"),
+    to_d: date | None = Query(None, alias="to"),
+    db: Session = Depends(get_db),
+    _: str = Depends(auth.require_user),
+):
+    """Denial analytics for an optional payer and inclusive service-date scope."""
+    _validate_service_range(from_d, to_d)
+    scope = analytics.claim_scope(payer_id, from_d, to_d)
     return {
-        "by_reason": analytics.denials_by_reason(db),
-        "by_payer": analytics.denials_by_payer(db),
-        "by_category": analytics.denials_by_category(db),
-        "root_causes": analytics.root_causes(db),
-        "trend": analytics.denial_trend(db),
+        "totals": analytics.scope_totals(db, payer_id, from_d, to_d),
+        "by_reason": analytics.denials_by_reason(db, limit=100, scope=scope),  # every reason, so rows add up
+        "by_payer": analytics.denials_by_payer(db, scope),
+        "by_category": analytics.denials_by_category(db, scope),
+        "root_causes": analytics.root_causes(db, scope),
+        "trend": analytics.denial_trend(db, scope),
     }
 
 

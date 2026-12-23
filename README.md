@@ -16,7 +16,7 @@ explainable ML and an AI assistant.
 |---|---|
 | Executive dashboard | Claims volume, denial rate, reimbursement, processing time, monthly trends, prior-period deltas |
 | Claims explorer | Search, composable filters (status, payer, category, service date, min risk), pagination, named worklists (saved filter sets with live counts), CSV export of the filter set, claim detail with adjudication timeline |
-| Denial analytics | Top recorded reasons with recommended actions, payer patterns, procedure categories, recoverable revenue by category |
+| Denial analytics | Payer and service-date filters with a reproducible rate (denied / decided); every reason count opens those exact claims in the Explorer for CSV or a saved worklist; recommended actions, payer and category patterns, modeled collectible by category |
 | Appeal draft preview | On supported documentation denials, analysts can review a template letter and checklist. Synthetic only; no coverage or care decisions, storage, or submission. |
 | Audit log | Analyst-only record of worklist changes and CSV exports (filters and counts only); demo-grade, not a compliance record |
 | Digest preview | In-app periodic digest (denial-rate change, highest-denial payer, top reason, open high-risk queue); preview only, nothing is sent |
@@ -28,6 +28,8 @@ explainable ML and an AI assistant.
 
 More screenshots: [login](screenshots/00-login.png) ·
 [explorer with service-date filters](screenshots/02-claims-explorer.png) ·
+[denial scope](screenshots/22-denial-scope.png) ·
+[denial reason drill-through](screenshots/23-denial-drillthrough.png) ·
 [denials](screenshots/03-denial-analytics.png) ·
 [risk evaluation](screenshots/04-risk-predictions.png) ·
 [filtered risk queue](screenshots/20-risk-queue.png) ·
@@ -56,7 +58,7 @@ demo; override via `CLAIMQUEST_DEMO_USERNAME` / `CLAIMQUEST_DEMO_PASSWORD`).
 
 - **Verified end-to-end:** the clean native setup below - fresh Python venv, fresh
   PostgreSQL database, documented commands only (init_db, seed with 17 quality
-  gates, train, 96 pytest tests passing), fresh `npm ci` + production build, and
+  gates, train, 98 pytest tests passing), fresh `npm ci` + production build, and
   live smoke tests of every endpoint (auth 401/200, filters, simulator
   validation, assistant fallback).
 - **Verified end-to-end in CI:** `docker compose up --build`. The
@@ -90,7 +92,7 @@ npm run dev                        # UI on :5173 (proxies /api to :8000)
 ## Tests and quality gates
 
 ```bash
-cd backend && python -m pytest -q   # 96 tests: generator, quality gates, API, ML
+cd backend && python -m pytest -q   # 98 tests: generator, quality gates, API, ML
 ```
 
 The 17 data-quality gates (volume, referential integrity, status/reason
@@ -112,7 +114,7 @@ backend/
   app/      FastAPI: routers, analytics SQL, auth, assistant, simulator
   data/     synthetic generator, dimensions, 17 quality gates, dictionary
   ml/       feature pipeline, training + independent evaluation, explanations
-  tests/    28 unit + integration tests (seeded Postgres test DB)
+  tests/    unit + integration tests (seeded Postgres test DB)
 docs/
   product/  vision, PRD, personas/journeys, epics/stories, RICE backlog,
             roadmap, sprints/release notes, KPI framework, experiments,

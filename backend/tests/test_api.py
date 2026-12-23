@@ -1,5 +1,7 @@
 """API integration tests against the seeded, trained test database."""
 import csv
+from datetime import date, timedelta
+
 import pytest
 import io
 
@@ -783,3 +785,45 @@ def test_appeal_draft_requires_analyst_and_known_claim(client, auth_headers, app
     assert client.get(f"{url}/appeal-draft", headers=viewer_headers).status_code == 403
     assert client.get(f"{url}/appeal-draft").status_code == 401
     assert client.get("/api/claims/not-a-claim/appeal-draft", headers=auth_headers).status_code == 404
+
+
+def test_denial_scope_reconciles_with_explorer_csv_and_worklist(client, auth_headers):
+    meta = client.get("/api/meta/filters", headers=auth_headers).json()
+    payer = meta["payers"][0]["id"]
+    hi = date.fromisoformat(meta["date_range"]["max"])
+    scope = {"payer_id": payer, "from": (hi - timedelta(days=120)).isoformat(), "to": hi.isoformat()}
+    summary = client.get("/api/denials/summary", params=scope, headers=auth_headers).json()
+    totals = summary["totals"]
+    assert totals["denied"] > 0
+    assert totals["claims"] == totals["decided"] + totals["pending"]
+    for key in ("by_payer", "by_category", "trend"):
+        assert sum(r["denied"] for r in summary[key]) == totals["denied"]
+        assert sum(r["decided"] for r in summary[key]) == totals["decided"]
+    assert sum(r["denied"] for r in summary["root_causes"]) == totals["denied"]
+
+    assert sum(r["denied"] for r in summary["by_reason"]) == totals["denied"]
+    reason = summary["by_reason"][0]
+    filters = {**scope, "status": "denied", "denial_code": reason["code"]}
+    listed = client.get("/api/claims", params=filters, headers=auth_headers).json()
+    assert listed["total"] == reason["denied"]
+    export = client.get("/api/claims/export", params=filters, headers=auth_headers)
+    assert int(export.headers["x-export-row-count"]) == reason["denied"]
+
+    made = client.post("/api/worklists", json={"name": "Scoped reason", "filters": filters}, headers=auth_headers)
+    assert made.status_code == 201
+    try:
+        items = client.get("/api/worklists", headers=auth_headers).json()["items"]
+        assert next(w for w in items if w["id"] == made.json()["id"])["claims"] == reason["denied"]
+    finally:
+        client.delete(f"/api/worklists/{made.json()['id']}", headers=auth_headers)
+
+
+def test_denial_scope_edges(client, auth_headers):
+    url = "/api/denials/summary"
+    assert client.get(url, params={"from": "2026-02-02", "to": "2026-02-01"}, headers=auth_headers).status_code == 400
+    empty = client.get(url, params={"from": "2001-01-01", "to": "2001-01-31"}, headers=auth_headers).json()
+    assert empty["totals"] == {"claims": 0, "decided": 0, "denied": 0, "pending": 0, "denial_rate": None}
+    assert empty["by_reason"] == [] and empty["trend"] == []
+    assert client.get(url).status_code == 401
+    unknown = client.get("/api/claims", params={"denial_code": "NOPE"}, headers=auth_headers).json()
+    assert unknown["total"] == 0

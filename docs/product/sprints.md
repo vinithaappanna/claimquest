@@ -29,6 +29,20 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.14.0 - 2026-12-23
+- Problem: Denial Analytics showed all-time totals only, and a reason count was
+  a dead end; an analyst had to rebuild the group by hand in the Explorer.
+- Denial Analytics filters by payer and inclusive service dates (kept in the
+  URL), shows denied / decided claims for the scope with pending excluded, and
+  lists every denial reason so the rows add up to the total.
+- A reason count (there and on the Payer Scorecard) opens exactly those claims.
+  The Explorer has a matching Denial reason filter that carries into CSV export
+  and saved worklists. API: `denial_code` on claims/export/worklists;
+  `payer_id`, `from`, `to` on /api/denials/summary.
+- Modeled collectible amounts keep their historical paid-amount basis (ratios
+  from all synthetic history) and the 65% assumption. No model or schema change.
+- 2 new tests (98 total); browser check in scripts-screenshot/verify-denial-drill.mjs.
+
 ### v1.13.0 - 2026-12-21 (service-date filters and recovery)
 - Filter Claims Explorer by an inclusive start or end service date, or both.
   URLs, saved worklists, and CSV use the same date bounds.

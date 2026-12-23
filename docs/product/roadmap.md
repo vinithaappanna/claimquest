@@ -13,6 +13,7 @@
 - Risk queue: payer filter, optional tuner cutoff, and pagination shipped in v1.11.0.
 - Risk-to-Explorer handoff for saved queue filters and CSV shipped in v1.12.0.
 - Explorer service dates, worklist/CSV parity, and bad-page recovery shipped in v1.13.0.
+- Denial analytics filters and reason-to-claims drill-through shipped in v1.14.0.
 - Model: per-payer calibration table in the model card.
 - Milestone: an analyst can run a full week of denial work inside ClaimQuest.
 

@@ -22,6 +22,8 @@ Open risk results now transfer into Explorer for saved worklists and CSV (v1.12.
 
 Explorer service-date filters and invalid-range recovery shipped 2026-12-21 (v1.13.0).
 
+Denial analytics payer/date filters with reason drill-through to the exact claims shipped 2026-12-23 (v1.14.0).
+
 ## Shipped in v1.0 (highest RICE first)
 
 | Item | Reach | Impact | Confidence | Effort | RICE | Status |

@@ -13,6 +13,44 @@ from sqlalchemy.orm import Session
 from .models import Claim, DenialReason, Member, Payer, Procedure, ProductEvent, Provider
 
 
+def claim_scope(payer_id: int | None = None, from_d: date | None = None,
+                to_d: date | None = None) -> tuple[str, dict]:
+    """SQL conditions (on claims aliased ``c``) for a payer / service-date scope.
+    Returns ``("", {})`` when unscoped, so existing callers are unchanged."""
+    sql, params = "", {}
+    if payer_id is not None:
+        sql += " AND c.payer_id = :scope_payer"
+        params["scope_payer"] = payer_id
+    if from_d is not None:
+        sql += " AND c.service_date >= :scope_from"
+        params["scope_from"] = from_d
+    if to_d is not None:
+        sql += " AND c.service_date <= :scope_to"
+        params["scope_to"] = to_d
+    return sql, params
+
+
+def scope_totals(db: Session, payer_id: int | None = None, from_d: date | None = None,
+                 to_d: date | None = None) -> dict:
+    scope, params = claim_scope(payer_id, from_d, to_d)
+    row = db.execute(
+        text(
+            f"""
+            SELECT count(*) AS claims,
+                   count(*) FILTER (WHERE c.status <> 'pending') AS decided,
+                   count(*) FILTER (WHERE c.status = 'denied') AS denied,
+                   count(*) FILTER (WHERE c.status = 'pending') AS pending
+            FROM claims c WHERE true {scope}
+            """
+        ),
+        params,
+    ).one()
+    return {
+        "claims": row.claims, "decided": row.decided, "denied": row.denied, "pending": row.pending,
+        "denial_rate": round(row.denied / row.decided, 4) if row.decided else None,
+    }
+
+
 def date_bounds(db: Session) -> tuple[date, date]:
     lo, hi = db.query(func.min(Claim.service_date), func.max(Claim.service_date)).one()
     return lo, hi
@@ -72,10 +110,10 @@ def kpi_summary(db: Session, from_d: date | None = None, to_d: date | None = Non
     }
 
 
-def monthly_trend(db: Session) -> list[dict]:
+def monthly_trend(db: Session, scope: tuple[str, dict] = ("", {})) -> list[dict]:
     rows = db.execute(
         text(
-            """
+            f"""
             SELECT date_trunc('month', service_date)::date AS month,
                    count(*) AS claims,
                    count(*) FILTER (WHERE status = 'denied') AS denied,
@@ -84,9 +122,10 @@ def monthly_trend(db: Session) -> list[dict]:
                    COALESCE(sum(charge_amount), 0) AS charges,
                    COALESCE(avg(processed_date - received_date)
                             FILTER (WHERE processed_date IS NOT NULL), 0) AS avg_days
-            FROM claims GROUP BY 1 ORDER BY 1
+            FROM claims c WHERE true {scope[0]} GROUP BY 1 ORDER BY 1
             """
-        )
+        ),
+        scope[1],
     ).all()
     return [
         {
@@ -103,21 +142,22 @@ def monthly_trend(db: Session) -> list[dict]:
     ]
 
 
-def denials_by_reason(db: Session, limit: int = 12, payer: str | None = None) -> list[dict]:
+def denials_by_reason(db: Session, limit: int = 12, payer: str | None = None,
+                      scope: tuple[str, dict] = ("", {})) -> list[dict]:
     rows = db.execute(
         text(
-            """
+            f"""
             SELECT dr.code, dr.description, dr.category, dr.root_cause, dr.recommended_action,
                    count(*) AS denied, sum(count(*)) OVER () AS total_denied,
                    COALESCE(sum(c.charge_amount), 0) AS charges_at_stake
             FROM claims c JOIN denial_reasons dr ON dr.id = c.denial_reason_id
             JOIN payers p ON p.id = c.payer_id
-            WHERE (:payer IS NULL OR p.name = :payer)
+            WHERE c.status = 'denied' AND (:payer IS NULL OR p.name = :payer) {scope[0]}
             GROUP BY dr.id, dr.code, dr.description, dr.category, dr.root_cause, dr.recommended_action
             ORDER BY denied DESC, dr.code LIMIT :lim
             """
         ),
-        {"lim": limit, "payer": payer},
+        {"lim": limit, "payer": payer, **scope[1]},
     ).all()
     return [
         {
@@ -130,10 +170,10 @@ def denials_by_reason(db: Session, limit: int = 12, payer: str | None = None) ->
     ]
 
 
-def denials_by_payer(db: Session) -> list[dict]:
+def denials_by_payer(db: Session, scope: tuple[str, dict] = ("", {})) -> list[dict]:
     rows = db.execute(
         text(
-            """
+            f"""
             SELECT p.name, p.payer_type,
                    count(*) AS claims,
                    count(*) FILTER (WHERE c.status <> 'pending') AS decided,
@@ -142,9 +182,11 @@ def denials_by_payer(db: Session) -> list[dict]:
                    COALESCE(avg(c.processed_date - c.received_date)
                             FILTER (WHERE c.processed_date IS NOT NULL), 0) AS avg_days
             FROM claims c JOIN payers p ON p.id = c.payer_id
+            WHERE true {scope[0]}
             GROUP BY p.id, p.name, p.payer_type ORDER BY claims DESC
             """
-        )
+        ),
+        scope[1],
     ).all()
     return [
         {
@@ -158,27 +200,29 @@ def denials_by_payer(db: Session) -> list[dict]:
     ]
 
 
-def denials_by_category(db: Session) -> list[dict]:
+def denials_by_category(db: Session, scope: tuple[str, dict] = ("", {})) -> list[dict]:
     rows = db.execute(
         text(
-            """
+            f"""
             SELECT pc.category,
                    count(*) AS claims,
                    count(*) FILTER (WHERE c.status <> 'pending') AS decided,
                    count(*) FILTER (WHERE c.status = 'denied') AS denied
             FROM claims c JOIN procedures pc ON pc.id = c.procedure_id
+            WHERE true {scope[0]}
             GROUP BY pc.category ORDER BY denied DESC
             """
-        )
+        ),
+        scope[1],
     ).all()
     return [
-        {"category": r.category, "claims": r.claims, "denied": r.denied,
+        {"category": r.category, "claims": r.claims, "decided": r.decided, "denied": r.denied,
          "denial_rate": round(r.denied / r.decided, 4) if r.decided else 0}
         for r in rows
     ]
 
 
-def root_causes(db: Session) -> list[dict]:
+def root_causes(db: Session, scope: tuple[str, dict] = ("", {})) -> list[dict]:
     # Amount basis: historical paid amounts, never billed charges. The paid
     # ratio comes from paid claims in the same procedure category; denied
     # billed charges are scaled by it before the 65% recovery assumption.
@@ -190,7 +234,7 @@ def root_causes(db: Session) -> list[dict]:
     ).scalar() or 0.6
     rows = db.execute(
         text(
-            """
+            f"""
             WITH paid_ratio AS (
                 SELECT pc.category AS proc_cat,
                        (sum(c.paid_amount) / NULLIF(sum(c.charge_amount), 0))::float AS ratio
@@ -205,10 +249,11 @@ def root_causes(db: Session) -> list[dict]:
             JOIN denial_reasons dr ON dr.id = c.denial_reason_id
             JOIN procedures pc ON pc.id = c.procedure_id
             LEFT JOIN paid_ratio pr ON pr.proc_cat = pc.category
+            WHERE true {scope[0]}
             GROUP BY dr.category ORDER BY denied DESC
             """
         ),
-        {"overall": float(overall)},
+        {"overall": float(overall), **scope[1]},
     ).all()
     return [
         {"category": r.category, "denied": r.denied,
@@ -279,9 +324,10 @@ def payer_monthly_trend(db: Session, payer: str) -> list[dict]:
     ]
 
 
-def denial_trend(db: Session) -> list[dict]:
-    trend = monthly_trend(db)
-    return [{"month": t["month"], "denial_rate": t["denial_rate"], "denied": t["denied"]} for t in trend]
+def denial_trend(db: Session, scope: tuple[str, dict] = ("", {})) -> list[dict]:
+    trend = monthly_trend(db, scope)
+    return [{"month": t["month"], "denial_rate": t["denial_rate"] if t["decided"] else None,
+             "denied": t["denied"], "decided": t["decided"]} for t in trend]
 
 
 def filter_meta(db: Session) -> dict:
@@ -289,7 +335,9 @@ def filter_meta(db: Session) -> dict:
     providers = db.query(Provider.id, Provider.name).order_by(Provider.name).all()
     categories = [r[0] for r in db.query(Procedure.category).distinct().order_by(Procedure.category)]
     lo, hi = date_bounds(db)
+    reasons = db.query(DenialReason.code, DenialReason.description).order_by(DenialReason.code).all()
     return {
+        "denial_reasons": [{"code": r.code, "description": r.description} for r in reasons],
         "payers": [{"id": p.id, "name": p.name} for p in payers],
         "providers": [{"id": p.id, "name": p.name} for p in providers],
         "procedure_categories": categories,

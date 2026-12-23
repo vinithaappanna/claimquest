@@ -151,7 +151,9 @@ export default function PayersPage() {
                           <td>{r.code}</td>
                           <td>{r.reason}</td>
                           <td>{r.category}</td>
-                          <td>{r.denied.toLocaleString()}</td>
+                          <td>
+                            <Link to={`/claims?status=denied&payer_id=${detail.payer_id}&denial_code=${r.code}`} aria-label={`View ${r.denied.toLocaleString()} denied claims for ${r.code}`}>{r.denied.toLocaleString()}</Link>
+                          </td>
                         </tr>
                       ))}
                     </tbody>

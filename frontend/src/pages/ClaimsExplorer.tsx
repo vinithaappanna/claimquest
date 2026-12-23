@@ -25,6 +25,7 @@ export default function ClaimsExplorerPage() {
   const [payerId, setPayerId] = useState(searchParams.get("payer_id") || "");
   const [category, setCategory] = useState(searchParams.get("category") || "");
   const [minRisk, setMinRisk] = useState(normalizeRisk(searchParams.get("min_risk")));
+  const [denialCode, setDenialCode] = useState(searchParams.get("denial_code") || "");
   const [from, setFrom] = useState(searchParams.get("from") || "");
   const [to, setTo] = useState(searchParams.get("to") || "");
   const invalidRange = !!from && !!to && from > to;
@@ -55,6 +56,7 @@ export default function ClaimsExplorerPage() {
     setPayerId(f.payer_id ? String(f.payer_id) : "");
     setCategory(f.category || "");
     setMinRisk(normalizeRisk(f.min_risk));
+    setDenialCode(f.denial_code || "");
     setFrom(f.from || "");
     setTo(f.to || "");
     setPage(1);
@@ -67,11 +69,12 @@ export default function ClaimsExplorerPage() {
     if (status) f.status = status;
     if (payerId) f.payer_id = Number(payerId);
     if (category) f.category = category;
+    if (denialCode) f.denial_code = denialCode;
     if (from) f.from = from;
     if (to) f.to = to;
     if (minRisk) f.min_risk = Number(minRisk);
     return f;
-  }, [search, status, payerId, category, from, to, minRisk]);
+  }, [search, status, payerId, category, denialCode, from, to, minRisk]);
 
   const saveWorklist = async () => {
     const name = listName.trim();
@@ -198,7 +201,11 @@ export default function ClaimsExplorerPage() {
           </div>
           <div className="field">
             <label>Status</label>
-            <select value={status} onChange={(e) => applyFilter(setStatus)(e.target.value)}>
+            <select value={status} onChange={(e) => {
+              applyFilter(setStatus)(e.target.value);
+              // Only denied claims carry a reason; other statuses would always be empty.
+              if (e.target.value === "paid" || e.target.value === "pending") setDenialCode("");
+            }}>
               <option value="">All</option>
               <option value="paid">Paid</option>
               <option value="denied">Denied</option>
@@ -223,6 +230,19 @@ export default function ClaimsExplorerPage() {
               {meta?.procedure_categories.map((c: string) => (
                 <option key={c}>{c}</option>
               ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="claim-denial-reason">Denial reason</label>
+            <select id="claim-denial-reason" style={{ maxWidth: 260 }} value={denialCode} onChange={(e) => {
+              applyFilter(setDenialCode)(e.target.value);
+              if (e.target.value) setStatus("denied");
+            }}>
+              <option value="">Any reason</option>
+              {meta?.denial_reasons.map((r: any) => (
+                <option key={r.code} value={r.code}>{r.code} · {r.description}</option>
+              ))}
+              {denialCode && !meta?.denial_reasons.some((r: any) => r.code === denialCode) && <option value={denialCode}>{denialCode}</option>}
             </select>
           </div>
           <div className="field">
@@ -257,6 +277,7 @@ export default function ClaimsExplorerPage() {
               setStatus("");
               setPayerId("");
               setCategory("");
+              setDenialCode("");
               setMinRisk("");
               setFrom("");
               setTo("");
