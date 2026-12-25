@@ -29,6 +29,7 @@ explainable ML and an AI assistant.
 More screenshots: [login](screenshots/00-login.png) ·
 [explorer with service-date filters](screenshots/02-claims-explorer.png) ·
 [denial scope](screenshots/22-denial-scope.png) ·
+[calibration by payer](screenshots/24-payer-calibration.png) ·
 [denial reason drill-through](screenshots/23-denial-drillthrough.png) ·
 [denials](screenshots/03-denial-analytics.png) ·
 [risk evaluation](screenshots/04-risk-predictions.png) ·
@@ -58,7 +59,7 @@ demo; override via `CLAIMQUEST_DEMO_USERNAME` / `CLAIMQUEST_DEMO_PASSWORD`).
 
 - **Verified end-to-end:** the clean native setup below - fresh Python venv, fresh
   PostgreSQL database, documented commands only (init_db, seed with 17 quality
-  gates, train, 98 pytest tests passing), fresh `npm ci` + production build, and
+  gates, train, 100 pytest tests passing), fresh `npm ci` + production build, and
   live smoke tests of every endpoint (auth 401/200, filters, simulator
   validation, assistant fallback).
 - **Verified end-to-end in CI:** `docker compose up --build`. The
@@ -92,7 +93,7 @@ npm run dev                        # UI on :5173 (proxies /api to :8000)
 ## Tests and quality gates
 
 ```bash
-cd backend && python -m pytest -q   # 98 tests: generator, quality gates, API, ML
+cd backend && python -m pytest -q   # 100 tests: generator, quality gates, API, ML
 ```
 
 The 17 data-quality gates (volume, referential integrity, status/reason

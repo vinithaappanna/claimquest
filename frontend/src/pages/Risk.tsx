@@ -4,6 +4,27 @@ import { api } from "../api";
 import Plot, { TRACE_COLORS } from "../components/Plot";
 import { Badge, Card, EmptyState, ErrorState, KpiCard, Loading, fmtMoney, fmtPct, riskTone, statusTone } from "../components/ui";
 
+const CALIBRATION_READING: Record<string, string> = {
+  within: "Within interval",
+  over: "Predicts too high",
+  under: "Predicts too low",
+};
+
+function calibrationGap(r: { mean_predicted: number; observed_rate: number }) {
+  const points = (r.mean_predicted - r.observed_rate) * 100;
+  const text = points.toFixed(1);
+  return `${points > 0 && text !== "0.0" ? "+" : ""}${text === "-0.0" ? "0.0" : text} pts`;
+}
+
+function calibrationSummary(rows: { claims: number; denied: number; mean_predicted: number; observed_rate: number; reading: string }[]) {
+  const claims = rows.reduce((n, r) => n + r.claims, 0);
+  const observed = rows.reduce((n, r) => n + r.denied, 0) / claims;
+  const predicted = rows.reduce((n, r) => n + r.mean_predicted * r.claims, 0) / claims;
+  const below = rows.filter(r => r.mean_predicted < r.observed_rate).length;
+  const outside = rows.filter(r => r.reading !== "within").length;
+  return `All payers: predicted ${fmtPct(predicted)}, observed ${fmtPct(observed)}. Predicted is below observed for ${below} of ${rows.length} payers; ${outside} fall outside the observed interval.`;
+}
+
 export default function RiskPage() {
   const [summary, setSummary] = useState<any>(null);
   const [queue, setQueue] = useState<{ key: string; result?: any; error?: string } | null>(null);
@@ -147,6 +168,49 @@ export default function RiskPage() {
           />
         </Card></div>
       </div>
+
+      <Card
+        title="Calibration by payer (development split)"
+        subtitle="Average predicted risk next to the share of claims actually denied, for the same decided claims. Not the independent holdout."
+      >
+        {m.dev_payer_calibration?.length ? <>
+          <p style={{ fontSize: 13.5, marginTop: 0 }}>{calibrationSummary(m.dev_payer_calibration)}</p>
+          <p className="footnote risk-scroll-hint">Scroll the table for the difference, reading, counts and interval.</p>
+          <div className="risk-queue-table calibration-table" tabIndex={0} role="region" aria-label="Scrollable calibration table">
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>Payer</th>
+                  <th style={{ textAlign: "right" }}>Observed</th>
+                  <th style={{ textAlign: "right" }}>Predicted</th>
+                  <th style={{ textAlign: "right" }}>Predicted minus observed</th>
+                  <th>Reading</th>
+                  <th style={{ textAlign: "right" }}>Denied / decided</th>
+                  <th style={{ textAlign: "right" }}>Observed 95% interval</th>
+                </tr>
+              </thead>
+              <tbody>
+                {m.dev_payer_calibration.map((r: any) => (
+                  <tr key={r.payer}>
+                    <td>{r.payer}</td>
+                    <td style={{ textAlign: "right" }}>{fmtPct(r.observed_rate)}</td>
+                    <td style={{ textAlign: "right" }}>{fmtPct(r.mean_predicted)}</td>
+                    <td style={{ textAlign: "right" }}>{calibrationGap(r)}</td>
+                    <td><Badge tone={r.reading === "within" ? "good" : "warn"}>{CALIBRATION_READING[r.reading]}</Badge></td>
+                    <td style={{ textAlign: "right" }}>{r.denied.toLocaleString()} / {r.claims.toLocaleString()}</td>
+                    <td style={{ textAlign: "right" }}>{fmtPct(r.observed_low)} to {fmtPct(r.observed_high)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="footnote">
+            The generator was tuned while watching this split, so agreement here can look better than on new data. A prediction
+            inside the interval does not prove the scores are calibrated, and with several payers one can fall outside by chance.
+            Averages can also hide errors at high or low scores. Nothing is adjusted from this table. Synthetic data.
+          </p>
+        </> : <p className="footnote">Retrain the model (python -m ml.train) to see calibration by payer.</p>}
+      </Card>
 
       <Card
         title="Threshold tuner: review workload vs. catch rate"

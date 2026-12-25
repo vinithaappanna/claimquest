@@ -29,6 +29,17 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.15.0 - 2026-12-25
+- Problem: the Risk page pointed to calibration notes that did not exist, so
+  an analyst could not tell whether scores run high or low for a payer.
+- Training now records predicted vs observed denial rate per payer, with a 95%
+  interval, on the development split. Shown on the Risk page and in the model
+  card. All eight payers are predicted below observed (0.3 to 2.8 points);
+  three fall outside the interval.
+- Diagnostic only: no model, threshold or score change. Holdout results are
+  unchanged and stay the headline. Retrain to populate an existing install.
+- 2 new tests (100 total); browser check in scripts-screenshot/verify-calibration.mjs.
+
 ### v1.14.0 - 2026-12-23
 - Problem: Denial Analytics showed all-time totals only, and a reason count was
   a dead end; an analyst had to rebuild the group by hand in the Explorer.

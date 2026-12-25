@@ -14,7 +14,7 @@
 - Risk-to-Explorer handoff for saved queue filters and CSV shipped in v1.12.0.
 - Explorer service dates, worklist/CSV parity, and bad-page recovery shipped in v1.13.0.
 - Denial analytics filters and reason-to-claims drill-through shipped in v1.14.0.
-- Model: per-payer calibration table in the model card.
+- Model: per-payer calibration table in the model card and Risk page shipped in v1.15.0 (development split).
 - Milestone: an analyst can run a full week of denial work inside ClaimQuest.
 
 ## 2027 Q2 — Decision support

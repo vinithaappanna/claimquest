@@ -56,3 +56,19 @@ def test_high_risk_enrichment(trained_db):
         assert rates["high"] > rates["low"]
     finally:
         db.close()
+
+
+def test_payer_calibration_counts_and_readings():
+    import numpy as np
+
+    from ml.train import payer_calibration
+
+    payers = ["B"] * 100 + ["A"] * 100 + ["C"] * 100
+    y = np.array(([1] * 20 + [0] * 80) * 3)
+    proba = np.array([0.2] * 100 + [0.6] * 100 + [0.02] * 100)
+    rows = payer_calibration(payers, y, proba)
+    assert [r["payer"] for r in rows] == ["A", "B", "C"]
+    assert [r["reading"] for r in rows] == ["over", "within", "under"]
+    for r in rows:
+        assert r["claims"] == 100 and r["denied"] == 20 and r["observed_rate"] == 0.2
+        assert r["observed_low"] < 0.2 < r["observed_high"]

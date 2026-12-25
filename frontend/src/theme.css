@@ -223,3 +223,10 @@ input[type="range"] { width: 100%; accent-color: var(--primary); }
 .scope-summary { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: 13.5px; }
 .denials-page > .card, .denials-page .grid-2 { margin-bottom: 18px; }
 @media (max-width: 1000px) { .denials-page .grid-2 { grid-template-columns: minmax(0, 1fr); } }
+
+/* per-payer calibration table */
+.calibration-table td { white-space: nowrap; }
+@media (max-width: 700px) {
+  .calibration-table td:first-child { white-space: normal; min-width: 120px; }
+  .calibration-table th, .calibration-table td { padding-left: 6px; padding-right: 6px; }
+}

@@ -167,6 +167,28 @@ def _classification_metrics(y: np.ndarray, proba: np.ndarray, threshold: float) 
     }
 
 
+def payer_calibration(payers, y: np.ndarray, proba: np.ndarray) -> list[dict]:
+    """Mean predicted risk vs observed denial rate per payer, with a 95% Wilson
+    interval on the observed rate. Descriptive only: nothing is recalibrated."""
+    z = 1.959964
+    payers = np.asarray(payers)
+    rows = []
+    for name in sorted(set(payers.tolist())):
+        mask = payers == name
+        n, denied = int(mask.sum()), int(y[mask].sum())
+        observed, predicted = denied / n, float(proba[mask].mean())
+        centre = (observed + z * z / (2 * n)) / (1 + z * z / n)
+        half = z * np.sqrt(observed * (1 - observed) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+        low, high = max(0.0, float(centre - half)), min(1.0, float(centre + half))
+        rows.append({
+            "payer": name, "claims": n, "denied": denied,
+            "mean_predicted": round(predicted, 4), "observed_rate": round(observed, 4),
+            "observed_low": round(low, 4), "observed_high": round(high, 4),
+            "reading": "over" if predicted > high else "under" if predicted < low else "within",
+        })
+    return rows
+
+
 def train() -> dict:
     db = SessionLocal()
     try:
@@ -236,6 +258,8 @@ def train() -> dict:
             "pr_auc": dev["pr_auc"],
             "confusion_matrix": dev["confusion_matrix"],
             "dev_threshold_curve": curve,
+            # Development split only, like the curve above.
+            "dev_payer_calibration": payer_calibration(test_df["payer_name"], y, proba),
             "independent_holdout": {
                 "seed": INDEPENDENT_EVAL_SEED,
                 "rows": int(len(ind)),

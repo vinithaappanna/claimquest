@@ -20,7 +20,7 @@ the training window only** — never on test or holdout data.
 
 ## Model
 Logistic regression (scikit-learn) inside a ColumnTransformer pipeline.
-Chosen deliberately over a higher-capacity model: calibrated probabilities and
+Chosen deliberately over a higher-capacity model: probability outputs and
 per-claim factor explanations (coefficient x value contributions) are worth
 more to a revenue-cycle workflow than a small AUC gain from an opaque model.
 Threshold tuned by F1 on the last training month (validation), never on test.
@@ -53,6 +53,32 @@ The gap between development and holdout metrics is mostly the member-history
 encoding, which cannot transfer to members that do not exist in the new sample.
 Measured band enrichment shows ranking adds value over random triage within this synthetic world: high-band claims deny at a
 materially higher rate than low-band claims (covered by a test).
+
+## Calibration by payer (development split only)
+Mean predicted risk against the observed denial rate on the seed-42 temporal
+test split, with a 95% Wilson interval on the observed rate. The generator was
+tuned while inspecting this split, so read it as a development diagnostic. It
+is not the independent holdout, and no model, threshold or score was changed
+because of it.
+
+| Payer | Denied / decided | Observed | Predicted | Predicted minus observed (pts) | Observed 95% interval | Reading |
+|---|---|---|---|---|---|---|
+| Allegiant Health | 196 / 817 | 24.0% | 22.7% | -1.3 | 21.2% to 27.0% | Within interval |
+| Brightpath Exchange | 88 / 518 | 17.0% | 16.7% | -0.3 | 14.0% to 20.5% | Within interval |
+| Cascade Blue | 166 / 1,032 | 16.1% | 15.6% | -0.5 | 14.0% to 18.4% | Within interval |
+| Harborline Employee Trust | 83 / 639 | 13.0% | 12.1% | -0.9 | 10.6% to 15.8% | Within interval |
+| Meridian Health Plan | 260 / 1,168 | 22.3% | 19.6% | -2.6 | 20.0% to 24.7% | Predicts too low |
+| Northgate Mutual | 257 / 1,267 | 20.3% | 17.5% | -2.8 | 18.2% to 22.6% | Predicts too low |
+| Semora Medicare Advantage | 167 / 916 | 18.2% | 15.6% | -2.6 | 15.9% to 20.9% | Predicts too low |
+| Tidewater Medicaid Managed | 185 / 753 | 24.6% | 22.2% | -2.4 | 21.6% to 27.8% | Within interval |
+
+**All eight payers are predicted below their observed rate**, by 0.3 to 2.8
+points, so on this split the scores run low overall. Northgate Mutual, Meridian
+Health Plan and Semora Medicare Advantage also fall outside the observed
+interval. An interval treats claims as independent, eight comparisons can
+produce a miss by chance, and a matching average can hide errors at high or low
+scores. The same figures are on the Risk page and are recomputed by
+`python -m ml.train`.
 
 ## Limitations
 - Trained and evaluated on **synthetic** data with known, hand-designed denial

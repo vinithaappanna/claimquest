@@ -24,6 +24,8 @@ Explorer service-date filters and invalid-range recovery shipped 2026-12-21 (v1.
 
 Denial analytics payer/date filters with reason drill-through to the exact claims shipped 2026-12-23 (v1.14.0).
 
+Per-payer calibration on the development split (Risk page and model card) shipped 2026-12-25 (v1.15.0).
+
 ## Shipped in v1.0 (highest RICE first)
 
 | Item | Reach | Impact | Confidence | Effort | RICE | Status |

@@ -827,3 +827,11 @@ def test_denial_scope_edges(client, auth_headers):
     assert client.get(url).status_code == 401
     unknown = client.get("/api/claims", params={"denial_code": "NOPE"}, headers=auth_headers).json()
     assert unknown["total"] == 0
+
+
+def test_payer_calibration_covers_development_split_only(client, auth_headers):
+    metrics = client.get("/api/predictions/summary", headers=auth_headers).json()["metrics"]
+    rows = metrics["dev_payer_calibration"]
+    assert sum(r["claims"] for r in rows) == metrics["test_rows"]
+    assert sum(r["denied"] for r in rows) == metrics["confusion_matrix"]["tp"] + metrics["confusion_matrix"]["fn"]
+    assert "dev_payer_calibration" not in metrics["independent_holdout"]
