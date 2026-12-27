@@ -188,14 +188,14 @@ input[type="range"] { width: 100%; accent-color: var(--primary); }
 @media (max-width: 700px) { .appeal-review { grid-template-columns: 1fr; gap: 14px; } }
 
 @media (max-width: 700px) {
-  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page)) { display: block; }
-  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page)) .sidebar { position: static; width: auto; height: auto; }
-  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page)) .nav { display: flex; overflow-x: auto; padding: 4px 10px; }
-  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page)) .nav a { white-space: nowrap; }
-  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page)) .sidebar-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 16px; }
-  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page)) .sidebar-foot button { width: auto; margin: 0; }
-  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page)) .main { padding: 16px 12px 40px; }
-  :is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page) .card { padding: 14px; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page)) { display: block; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page)) .sidebar { position: static; width: auto; height: auto; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page)) .nav { display: flex; overflow-x: auto; padding: 4px 10px; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page)) .nav a { white-space: nowrap; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page)) .sidebar-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 16px; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page)) .sidebar-foot button { width: auto; margin: 0; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page)) .main { padding: 16px 12px 40px; }
+  :is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page) .card { padding: 14px; }
   .assistant-page .chat-msg { max-width: 100%; }
   .assistant-page .chat-msg.bot { width: 100%; }
   .claim-detail .grid-2 { grid-template-columns: minmax(0, 1fr); }
@@ -229,4 +229,24 @@ input[type="range"] { width: 100%; accent-color: var(--primary); }
 @media (max-width: 700px) {
   .calibration-table td:first-child { white-space: normal; min-width: 120px; }
   .calibration-table th, .calibration-table td { padding-left: 6px; padding-right: 6px; }
+}
+
+/* what-if simulator */
+.sim-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sim-results { min-width: 0; }
+.sim-stale .card { opacity: 0.55; }
+.sim-breakdown { overflow-x: auto; }
+.sim-breakdown th:not(:first-child), .sim-breakdown td:not(:first-child) { text-align: right; }
+.sim-breakdown tfoot td { font-weight: 700; border-top: 2px solid var(--line); }
+.sim-unchanged td { color: var(--ink-soft); }
+.sim-reduction { display: block; font-size: 11.5px; color: var(--ink-soft); }
+.simulator-page > .sim-results { margin-top: 18px; }
+.simulator-page .grid-3 > .card { align-self: start; }
+@media (max-width: 1000px) { .simulator-page .grid-3 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) {
+  .simulator-page .slider-row { grid-template-columns: minmax(0, 1fr) 48px; gap: 4px 10px; }
+  .simulator-page .slider-row label { grid-column: 1 / -1; }
+  .simulator-page .kpi-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .sim-breakdown th, .sim-breakdown td { padding-left: 6px; padding-right: 6px; }
+  .sim-breakdown th:nth-child(2) { white-space: normal; }
 }

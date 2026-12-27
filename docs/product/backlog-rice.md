@@ -26,6 +26,8 @@ Denial analytics payer/date filters with reason drill-through to the exact claim
 
 Per-payer calibration on the development split (Risk page and model card) shipped 2026-12-25 (v1.15.0).
 
+Simulator money basis fix, shareable scenarios and category breakdown shipped 2026-12-27 (v1.16.0).
+
 ## Shipped in v1.0 (highest RICE first)
 
 | Item | Reach | Impact | Confidence | Effort | RICE | Status |

@@ -29,6 +29,18 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.16.0 - 2026-12-27
+- Bug: the simulator looked up paid ratios by denial category in a table keyed
+  by procedure category, so every row fell back to an all-claims ratio that
+  included unpaid claims. Modeled collectible was about 19% lower than the
+  Denial Analytics figure for the same denials. Both now use one calculation.
+- The default scenario (50% eligibility, 30% authorization) moves accordingly;
+  denial counts, rates and the 65% assumption are unchanged.
+- Slow replies can no longer overwrite a newer slider position.
+- Scenarios live in the URL with a copy-link button; a breakdown table shows
+  each category and totals. Narrow-screen layout fixed.
+- 1 new test (101 total); browser check in scripts-screenshot/verify-simulator.mjs.
+
 ### v1.15.0 - 2026-12-25
 - Problem: the Risk page pointed to calibration notes that did not exist, so
   an analyst could not tell whether scores run high or low for a payer.

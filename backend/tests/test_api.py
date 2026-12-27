@@ -835,3 +835,15 @@ def test_payer_calibration_covers_development_split_only(client, auth_headers):
     assert sum(r["claims"] for r in rows) == metrics["test_rows"]
     assert sum(r["denied"] for r in rows) == metrics["confusion_matrix"]["tp"] + metrics["confusion_matrix"]["fn"]
     assert "dev_payer_calibration" not in metrics["independent_holdout"]
+
+
+def test_simulator_money_matches_denial_analytics(client, auth_headers):
+    roots = client.get("/api/denials/summary", headers=auth_headers).json()["root_causes"]
+    everything = {r["category"]: 1.0 for r in roots}
+    body = client.post("/api/simulator", json={"reductions": everything}, headers=auth_headers).json()
+    by_cat = {c["category"]: c for c in body["per_category"]}
+    for r in roots:
+        assert by_cat[r["category"]]["modeled_collectible"] == pytest.approx(r["est_recoverable"], abs=0.01)
+        assert by_cat[r["category"]]["recorded_denials"] == r["denied"]
+    assert body["projected"]["modeled_collectible"] == pytest.approx(sum(r["est_recoverable"] for r in roots), abs=0.05)
+    assert body["projected"]["denied"] == 0

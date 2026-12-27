@@ -22,7 +22,7 @@ explainable ML and an AI assistant.
 | Digest preview | In-app periodic digest (denial-rate change, highest-denial payer, top reason, open high-risk queue); preview only, nothing is sent |
 | Payer scorecard | Sortable per-payer table (volume, denial rate, avg model risk, high-risk share, hypothetical paid amount, top reasons) with drill-down: all denial reasons, monthly claims vs denials, denial-heavy categories |
 | Risk predictions | Threshold tuner (live workload vs dev-split precision/recall) and paginated pending-claims queue filtered by payer and optionally by tuner cutoff; open the same matches in Explorer to save filters or export CSV; Logistic-regression denial-risk model with per-claim explanations, honest dual evaluation (dev split + independent holdout) |
-| What-if simulator | Per-category intervention sliders -> avoided denials, recovered revenue, rate and processing-time movement |
+| What-if simulator | Per-category sliders, a shareable scenario link and a category breakdown with totals: hypothetical avoided denials, modeled collectible, rate and processing-time movement |
 | AI assistant | Natural-language answers from live data, with in-page payer follow-ups on denial rates, top reasons, and processing times. Download charts as labeled PNGs. Optional LLM for other questions, with automatic fallback. |
 | Product insights | WAU, feature adoption, funnel, assistant growth, business-outcome KPIs (synthetic telemetry, labeled) |
 
@@ -36,6 +36,7 @@ More screenshots: [login](screenshots/00-login.png) ·
 [filtered risk queue](screenshots/20-risk-queue.png) ·
 [risk filters saved as a worklist](screenshots/21-risk-worklist.png) ·
 [simulator](screenshots/05-simulator.png) ·
+[scenario breakdown](screenshots/25-simulator-breakdown.png) ·
 [assistant](screenshots/06-assistant.png) ·
 [insights](screenshots/07-insights.png) ·
 [claim detail](screenshots/08-claim-detail.png) ·
@@ -59,7 +60,7 @@ demo; override via `CLAIMQUEST_DEMO_USERNAME` / `CLAIMQUEST_DEMO_PASSWORD`).
 
 - **Verified end-to-end:** the clean native setup below - fresh Python venv, fresh
   PostgreSQL database, documented commands only (init_db, seed with 17 quality
-  gates, train, 100 pytest tests passing), fresh `npm ci` + production build, and
+  gates, train, 101 pytest tests passing), fresh `npm ci` + production build, and
   live smoke tests of every endpoint (auth 401/200, filters, simulator
   validation, assistant fallback).
 - **Verified end-to-end in CI:** `docker compose up --build`. The
@@ -93,7 +94,7 @@ npm run dev                        # UI on :5173 (proxies /api to :8000)
 ## Tests and quality gates
 
 ```bash
-cd backend && python -m pytest -q   # 100 tests: generator, quality gates, API, ML
+cd backend && python -m pytest -q   # 101 tests: generator, quality gates, API, ML
 ```
 
 The 17 data-quality gates (volume, referential integrity, status/reason

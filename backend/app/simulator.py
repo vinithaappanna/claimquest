@@ -6,7 +6,6 @@ documented assumptions (see docs/product/assumptions.md), not hidden magic.
 """
 from __future__ import annotations
 
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from . import analytics
@@ -32,25 +31,10 @@ def run_simulation(db: Session, payload: dict) -> dict:
     roots = analytics.root_causes(db)
     decided = kpi["claims"] - kpi["pending"]
 
-    # Amount basis: historical PAID amounts per category, never billed charges.
-    # paid_ratio = total paid / total billed on paid claims in the category; it
-    # converts avoided denied billed charges into the amounts payers actually
-    # pay for those services. Billed charges are not collectible revenue.
-    ratio_rows = db.execute(
-        text(
-            """
-            SELECT pc.category,
-                   (sum(c.paid_amount) / NULLIF(sum(c.charge_amount), 0))::float AS paid_ratio
-            FROM claims c
-            JOIN procedures pc ON pc.id = c.procedure_id
-            WHERE c.status = 'paid'
-            GROUP BY pc.category
-            """
-        )
-    ).all()
-    paid_ratio = {r.category: (r.paid_ratio or 0.0) for r in ratio_rows}
-    overall_ratio = (kpi["total_paid"] / kpi["total_charges"]) if kpi.get("total_charges") else 0.6
-
+    # Amount basis: root_causes() prices each denied claim with the paid ratio of
+    # its own procedure category (paid / billed on paid claims), times the
+    # recovery rate. The simulator scales that same figure, so a 100% scenario
+    # matches Denial Analytics. Billed charges are not collectible revenue.
     avoided_denials = 0.0
     avoided_billed = 0.0
     collectible = 0.0
@@ -59,14 +43,14 @@ def run_simulation(db: Session, payload: dict) -> dict:
         pct = float(reductions.get(r["category"], 0.0))
         avoided = r["denied"] * pct
         billed = r["charges_at_stake"] * pct
-        ratio = paid_ratio.get(r["category"], overall_ratio)
-        modeled = billed * ratio * RECOVERY_RATE
+        modeled = r["est_recoverable"] * pct
         avoided_denials += avoided
         avoided_billed += billed
         collectible += modeled
         per_category.append(
             {
                 "category": r["category"],
+                "recorded_denials": r["denied"],
                 "reduction_applied": pct,
                 "denials_avoided": round(avoided, 1),
                 "avoided_billed_charges": round(billed, 2),
@@ -92,7 +76,7 @@ def run_simulation(db: Session, payload: dict) -> dict:
         "assumptions": {
             "recovery_rate": RECOVERY_RATE,
             "processing_day_elasticity": ELASTICITY_DAYS,
-            "amount_basis": "historical paid amounts per category (never billed charges)",
+            "amount_basis": "historical paid ratio of each denied claim's procedure category (never billed charges)",
             "note": "Hypothetical scenario estimates, not realized revenue. Amounts scale the current 24-month "
                     "synthetic baseline linearly from historical paid amounts at the documented recovery assumption; "
                     "real results depend on contracts, timely filing and appeal outcomes. Reductions in "
