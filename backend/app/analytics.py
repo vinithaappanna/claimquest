@@ -93,7 +93,9 @@ def kpi_summary(db: Session, from_d: date | None = None, to_d: date | None = Non
     current = aggregate(from_d, to_d)
     prior_to = from_d - timedelta(days=1)
     prior_from = prior_to - timedelta(days=span_days - 1)
-    prior = aggregate(max(lo, prior_from), prior_to) if prior_to >= lo else None
+    # Compare only against a full prior period of the same length. A window cut
+    # off by the start of the data would make growth look larger than it was.
+    prior = aggregate(prior_from, prior_to) if prior_from >= lo else None
 
     def delta(key: str):
         if not prior or not prior.get(key):
@@ -106,6 +108,9 @@ def kpi_summary(db: Session, from_d: date | None = None, to_d: date | None = Non
         "to": to_d.isoformat(),
         **current,
         "prior_period": {"from": prior_from.isoformat(), "to": prior_to.isoformat(), **prior} if prior else None,
+        # A rate moves in percentage points, not percent of itself.
+        "denial_rate_change_points": round((current["denial_rate"] - prior["denial_rate"]) * 100, 1)
+        if prior and current["claims"] > current["pending"] and prior["claims"] > prior["pending"] else None,
         "deltas": {k: delta(k) for k in ["claims", "denial_rate", "total_paid", "avg_processing_days"]},
     }
 

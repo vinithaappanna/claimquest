@@ -847,3 +847,24 @@ def test_simulator_money_matches_denial_analytics(client, auth_headers):
         assert by_cat[r["category"]]["recorded_denials"] == r["denied"]
     assert body["projected"]["modeled_collectible"] == pytest.approx(sum(r["est_recoverable"] for r in roots), abs=0.05)
     assert body["projected"]["denied"] == 0
+
+
+def test_dashboard_period_compares_full_windows_and_reconciles(client, auth_headers):
+    meta = client.get("/api/meta/filters", headers=auth_headers).json()
+    lo, hi = (date.fromisoformat(meta["date_range"][k]) for k in ("min", "max"))
+    scope = {"from": (hi - timedelta(days=89)).isoformat(), "to": hi.isoformat()}
+    s = client.get("/api/dashboard/summary", params=scope, headers=auth_headers).json()
+    prior = s["prior_period"]
+    assert date.fromisoformat(prior["to"]) == date.fromisoformat(scope["from"]) - timedelta(days=1)
+    assert (date.fromisoformat(prior["to"]) - date.fromisoformat(prior["from"])).days == 89
+    assert s["denial_rate_change_points"] == round((s["denial_rate"] - prior["denial_rate"]) * 100, 1)
+    listed = client.get("/api/claims", params=scope, headers=auth_headers).json()
+    assert listed["total"] == s["claims"]
+    totals = client.get("/api/denials/summary", params=scope, headers=auth_headers).json()["totals"]
+    assert (totals["claims"], totals["denied"], totals["pending"]) == (s["claims"], s["denied"], s["pending"])
+
+    # A window whose predecessor starts before the data gets no comparison.
+    cut = {"from": (lo + timedelta(days=10)).isoformat(), "to": (lo + timedelta(days=99)).isoformat()}
+    edge = client.get("/api/dashboard/summary", params=cut, headers=auth_headers).json()
+    assert edge["prior_period"] is None and edge["denial_rate_change_points"] is None
+    assert all(v is None for v in edge["deltas"].values())

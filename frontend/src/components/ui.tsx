@@ -6,12 +6,14 @@ export function KpiCard({
   sub,
   delta,
   invert = false,
+  change,
 }: {
   label: string;
   value: string;
   sub?: string;
   delta?: number | null;
   invert?: boolean;
+  change?: { text: string; tone: "good" | "bad" | "flat" } | null;
 }) {
   let deltaEl = null;
   if (delta !== undefined && delta !== null) {
@@ -23,6 +25,7 @@ export function KpiCard({
       </span>
     );
   }
+  if (change) deltaEl = <span className={`kpi-delta delta-${change.tone}`}>{change.text}</span>;
   return (
     <div className="card kpi-card">
       <div className="kpi-label">{label}</div>

@@ -28,6 +28,8 @@ Per-payer calibration on the development split (Risk page and model card) shippe
 
 Simulator money basis fix, shareable scenarios and category breakdown shipped 2026-12-27 (v1.16.0).
 
+Dashboard period selector with working prior-period comparison shipped 2026-12-29 (v1.17.0).
+
 ## Shipped in v1.0 (highest RICE first)
 
 | Item | Reach | Impact | Confidence | Effort | RICE | Status |

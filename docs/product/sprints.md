@@ -29,6 +29,18 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.17.0 - 2026-12-29
+- Bug: the dashboard listed period-over-period deltas as a feature, but it
+  always loaded the whole data window, so no delta ever appeared.
+- Period selector (30, 90, 182, 365 days or all; default 90) kept in the URL,
+  compared only with a full earlier period of the same length.
+- Denial rate change is in percentage points. Reimbursement is not compared
+  while this period has more unpaid pending claims than the earlier one.
+- Links open the same dates in Claims Explorer and Denial Analytics.
+- Fixed the processing-time card label (receipt to adjudication) and started
+  that chart's axis at zero so small differences no longer look large.
+- 1 new test (102 total); browser check in scripts-screenshot/verify-dashboard.mjs.
+
 ### v1.16.0 - 2026-12-27
 - Bug: the simulator looked up paid ratios by denial category in a table keyed
   by procedure category, so every row fell back to an all-claims ratio that
