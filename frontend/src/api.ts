@@ -97,7 +97,7 @@ export const api = {
   claimDetail: (claimNumber: string) => request<any>(`/claims/${encodeURIComponent(claimNumber)}`),
   appealDraft: (claimNumber: string) =>
     request<AppealDraft>(`/claims/${encodeURIComponent(claimNumber)}/appeal-draft`),
-  digestPreview: () => request<any>("/digest/preview"),
+  digestPreview: (month = "") => request<any>(`/digest/preview${month ? `?month=${encodeURIComponent(month)}` : ""}`),
   denialsSummary: (query = "") => request<any>(`/denials/summary${query ? `?${query}` : ""}`),
   payerScorecard: () => request<any>("/payers/scorecard"),
   payerDetail: (id: number) => request<any>(`/payers/${id}`),

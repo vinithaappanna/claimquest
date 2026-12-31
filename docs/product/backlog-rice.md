@@ -30,6 +30,8 @@ Simulator money basis fix, shareable scenarios and category breakdown shipped 20
 
 Dashboard period selector with working prior-period comparison shipped 2026-12-29 (v1.17.0).
 
+Digest month selector, partial/pending caveats, claim links and copyable text shipped 2026-12-31 (v1.18.0).
+
 ## Shipped in v1.0 (highest RICE first)
 
 | Item | Reach | Impact | Confidence | Effort | RICE | Status |

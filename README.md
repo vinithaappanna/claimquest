@@ -19,7 +19,7 @@ explainable ML and an AI assistant.
 | Denial analytics | Payer and service-date filters with a reproducible rate (denied / decided); every reason count opens those exact claims in the Explorer for CSV or a saved worklist; recommended actions, payer and category patterns, modeled collectible by category |
 | Appeal draft preview | On supported documentation denials, analysts can review a template letter and checklist. Synthetic only; no coverage or care decisions, storage, or submission. |
 | Audit log | Analyst-only record of worklist changes and CSV exports (filters and counts only); demo-grade, not a compliance record |
-| Digest preview | In-app periodic digest (denial-rate change, highest-denial payer, top reason, open high-risk queue); preview only, nothing is sent |
+| Digest preview | Pick a service month: denial-rate change, highest-denial payer, top reason, partial-month and pending caveats, links to the claims behind each figure and copyable text; preview only, nothing is sent |
 | Payer scorecard | Sortable per-payer table (volume, denial rate, avg model risk, high-risk share, hypothetical paid amount, top reasons) with drill-down: all denial reasons, monthly claims vs denials, denial-heavy categories |
 | Risk predictions | Threshold tuner (live workload vs dev-split precision/recall) and paginated pending-claims queue filtered by payer and optionally by tuner cutoff; open the same matches in Explorer to save filters or export CSV; Logistic-regression denial-risk model with per-claim explanations, honest dual evaluation (dev split + independent holdout) |
 | What-if simulator | Per-category sliders, a shareable scenario link and a category breakdown with totals: hypothetical avoided denials, modeled collectible, rate and processing-time movement |
@@ -36,6 +36,8 @@ More screenshots: [login](screenshots/00-login.png) ·
 [filtered risk queue](screenshots/20-risk-queue.png) ·
 [risk filters saved as a worklist](screenshots/21-risk-worklist.png) ·
 [simulator](screenshots/05-simulator.png) ·
+[digest preview](screenshots/14-digest-preview.png) ·
+[earlier month digest](screenshots/26-digest-past-month.png) ·
 [scenario breakdown](screenshots/25-simulator-breakdown.png) ·
 [assistant](screenshots/06-assistant.png) ·
 [insights](screenshots/07-insights.png) ·
@@ -60,7 +62,7 @@ demo; override via `CLAIMQUEST_DEMO_USERNAME` / `CLAIMQUEST_DEMO_PASSWORD`).
 
 - **Verified end-to-end:** the clean native setup below - fresh Python venv, fresh
   PostgreSQL database, documented commands only (init_db, seed with 17 quality
-  gates, train, 102 pytest tests passing), fresh `npm ci` + production build, and
+  gates, train, 104 pytest tests passing), fresh `npm ci` + production build, and
   live smoke tests of every endpoint (auth 401/200, filters, simulator
   validation, assistant fallback).
 - **Verified end-to-end in CI:** `docker compose up --build`. The
@@ -94,7 +96,7 @@ npm run dev                        # UI on :5173 (proxies /api to :8000)
 ## Tests and quality gates
 
 ```bash
-cd backend && python -m pytest -q   # 102 tests: generator, quality gates, API, ML
+cd backend && python -m pytest -q   # 104 tests: generator, quality gates, API, ML
 ```
 
 The 17 data-quality gates (volume, referential integrity, status/reason

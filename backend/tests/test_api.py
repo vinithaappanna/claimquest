@@ -868,3 +868,32 @@ def test_dashboard_period_compares_full_windows_and_reconciles(client, auth_head
     edge = client.get("/api/dashboard/summary", params=cut, headers=auth_headers).json()
     assert edge["prior_period"] is None and edge["denial_rate_change_points"] is None
     assert all(v is None for v in edge["deltas"].values())
+
+
+def test_digest_past_month_reconciles_and_omits_todays_queue(client, auth_headers):
+    latest = client.get("/api/digest/preview", headers=auth_headers).json()
+    assert latest["latest"] is True and latest["months"][0] == latest["month"]
+    past = client.get("/api/digest/preview", params={"month": latest["months"][2]}, headers=auth_headers).json()
+    assert past["latest"] is False and past["partial"] is False and past["open_queue"] is None
+    assert past["prev_month"] == latest["months"][3]
+    assert not any("Open queue" in line for line in past["summary_lines"])
+    scope = {"from": past["covered_from"], "to": past["covered_to"]}
+    totals = client.get("/api/denials/summary", params=scope, headers=auth_headers).json()["totals"]
+    assert (totals["claims"], totals["denied"], totals["decided"]) == (past["claims"], past["denied"], past["decided"])
+    for extra, expected in (
+        ({"denial_code": past["top_reason"]["code"]}, past["top_reason"]["denied"]),
+        ({"payer_id": past["worst_payer"]["payer_id"]}, None),
+    ):
+        listed = client.get("/api/claims", params={**scope, "status": "denied", **extra}, headers=auth_headers).json()
+        assert listed["total"] == expected if expected is not None else listed["total"] > 0
+
+
+def test_digest_partial_month_and_bad_month(client, auth_headers):
+    d = client.get("/api/digest/preview", headers=auth_headers).json()
+    assert d["covered_to"] == d["data_through"]
+    if d["partial"]:
+        assert any("is partial" in line for line in d["summary_lines"])
+    oldest = client.get("/api/digest/preview", params={"month": d["months"][-1]}, headers=auth_headers).json()
+    assert oldest["prev_month"] is None and oldest["denial_rate_change"] is None
+    assert client.get("/api/digest/preview", params={"month": "1999-01"}, headers=auth_headers).status_code == 404
+    assert client.get("/api/digest/preview", params={"month": "2026-13"}, headers=auth_headers).status_code == 422

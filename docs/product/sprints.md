@@ -29,6 +29,17 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.18.0 - 2026-12-31
+- Problem: the digest compared a partial, pending-heavy latest month with a
+  full one without saying so in the digest text, and its figures were dead ends.
+- Digest text now states the partial date range, pending count and the denied /
+  decided basis. The queue line is labelled as today's queue across all months.
+- Month selector for earlier digests; they leave out today's queue.
+- Links open the month, its highest-denial payer and top reason in Claims
+  Explorer. Copy button for the text. Still nothing is sent or scheduled.
+- API: optional `month` on /api/digest/preview (404 when the month has no claims).
+- 2 new tests (104 total); browser check in scripts-screenshot/verify-digest.mjs.
+
 ### v1.17.0 - 2026-12-29
 - Bug: the dashboard listed period-over-period deltas as a feature, but it
   always loaded the whole data window, so no delta ever appeared.

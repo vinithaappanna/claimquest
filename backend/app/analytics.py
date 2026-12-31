@@ -547,9 +547,9 @@ def payer_detail(db: Session, payer_id: int) -> dict | None:
     }
 
 
-def digest_preview(db: Session) -> dict:
-    """In-app digest preview built from the last two service months in the data
-    (the latest month can be partial; data_through says where claims end).
+def digest_preview(db: Session, month: str | None = None) -> dict:
+    """In-app digest preview for one service month (default: the latest) against
+    the month before. A month is partial when the data starts or ends inside it.
 
     Nothing is emailed or scheduled. Denial rate = denied / decided (paid +
     denied) claims. Money is billed charges on pending claims, not collectible.
@@ -560,15 +560,27 @@ def digest_preview(db: Session) -> dict:
             SELECT to_char(date_trunc('month', service_date), 'YYYY-MM') AS m,
                    count(*) AS claims,
                    count(*) FILTER (WHERE status = 'denied') AS denied,
-                   count(*) FILTER (WHERE status <> 'pending') AS decided
-            FROM claims GROUP BY 1 ORDER BY 1 DESC LIMIT 2
+                   count(*) FILTER (WHERE status <> 'pending') AS decided,
+                   count(*) FILTER (WHERE status = 'pending') AS pending
+            FROM claims GROUP BY 1 ORDER BY 1 DESC
             """
         )
     ).all()
     if not months:
         return {"available": False}
-    cur = months[0]
-    prev = months[1] if len(months) > 1 else None
+    available = [r.m for r in months]
+    month = month or available[0]
+    if month not in available:
+        return None
+    index = available.index(month)
+    cur = months[index]
+    prev = months[index + 1] if index + 1 < len(months) else None
+    latest = index == 0
+    first_day, data_through = date_bounds(db)
+    start = date.fromisoformat(f"{month}-01")
+    end = (start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+    partial = first_day > start or data_through < end
+    covered_from, covered_to = max(start, first_day), min(end, data_through)
 
     def rate(r):
         return round(r.denied / r.decided, 4) if r and r.decided else None
@@ -577,12 +589,12 @@ def digest_preview(db: Session) -> dict:
     worst = db.execute(
         text(
             """
-            SELECT p.name, count(*) FILTER (WHERE c.status='denied')::float
+            SELECT p.id, p.name, count(*) FILTER (WHERE c.status='denied')::float
                    / NULLIF(count(*) FILTER (WHERE c.status<>'pending'), 0) AS r,
                    count(*) FILTER (WHERE c.status<>'pending') AS decided
             FROM claims c JOIN payers p ON p.id = c.payer_id
             WHERE to_char(date_trunc('month', c.service_date), 'YYYY-MM') = :m
-            GROUP BY p.name HAVING count(*) FILTER (WHERE c.status<>'pending') >= 30
+            GROUP BY p.id, p.name HAVING count(*) FILTER (WHERE c.status<>'pending') >= 30
             ORDER BY r DESC NULLS LAST LIMIT 1
             """
         ),
@@ -591,16 +603,15 @@ def digest_preview(db: Session) -> dict:
     reason = db.execute(
         text(
             """
-            SELECT dr.description, count(*) AS n
+            SELECT dr.code, dr.description, count(*) AS n
             FROM claims c JOIN denial_reasons dr ON dr.id = c.denial_reason_id
             WHERE c.status='denied'
               AND to_char(date_trunc('month', c.service_date), 'YYYY-MM') = :m
-            GROUP BY dr.description ORDER BY n DESC, dr.description LIMIT 1
+            GROUP BY dr.code, dr.description ORDER BY n DESC, dr.description LIMIT 1
             """
         ),
         {"m": cur.m},
     ).first()
-    data_through = db.execute(text("SELECT max(service_date) FROM claims")).scalar()
     queue = db.execute(
         text(
             """
@@ -611,22 +622,32 @@ def digest_preview(db: Session) -> dict:
         )
     ).one()
     change = round(cur_rate - prev_rate, 4) if cur_rate is not None and prev_rate is not None else None
-    lines = [f"{cur.m}: {cur.claims:,} claims, denial rate {cur_rate:.1%}" if cur_rate is not None
-             else f"{cur.m}: {cur.claims:,} claims, no decided claims yet"]
+    lines = [f"{cur.m}: {cur.claims:,} claims, denial rate {cur_rate:.1%} ({cur.denied:,} of {cur.decided:,} decided)"
+             if cur_rate is not None else f"{cur.m}: {cur.claims:,} claims, no decided claims yet"]
     if change is not None:
-        lines[0] += f" ({change * 100:+.1f} pts vs {prev.m})"
+        lines[0] += f", {change * 100:+.1f} pts vs {prev.m}"
+    notes = []
+    if partial:
+        notes.append(f"{cur.m} is partial: claims cover {covered_from.isoformat()} to {covered_to.isoformat()}")
+    if cur.pending:
+        notes.append(f"{cur.pending:,} claims from {cur.m} are still pending, so the denial rate can still change")
+    lines.extend(notes)
     if worst and worst.r is not None:
-        lines.append(f"Highest denial rate this month: {worst.name} at {worst.r:.1%} ({worst.decided:,} decided claims)")
+        lines.append(f"Highest denial rate in {cur.m}: {worst.name} at {worst.r:.1%} ({worst.decided:,} decided claims)")
     if reason:
-        lines.append(f"Top denial reason this month: {reason.description} ({reason.n:,} claims)")
-    lines.append(f"Open queue: {queue.n:,} high-risk pending claims, ${queue.charges:,.0f} billed (not collectible revenue)")
+        lines.append(f"Top denial reason in {cur.m}: {reason.description} ({reason.n:,} claims)")
+    # The queue is today's pending work, so an earlier month's digest leaves it out.
+    if latest:
+        lines.append(f"Open queue now, all months: {queue.n:,} high-risk pending claims, ${queue.charges:,.0f} billed (model scores, not collectible revenue)")
     return {
-        "available": True, "data_through": data_through.isoformat(), "month": cur.m, "prev_month": prev.m if prev else None,
+        "available": True, "data_through": data_through.isoformat(), "month": cur.m, "months": available, "latest": latest,
+        "partial": partial, "covered_from": covered_from.isoformat(), "covered_to": covered_to.isoformat(),
+        "denied": cur.denied, "decided": cur.decided, "pending": cur.pending, "prev_month": prev.m if prev else None,
         "claims": cur.claims, "denial_rate": cur_rate, "prev_denial_rate": prev_rate,
         "denial_rate_change": change,
-        "worst_payer": {"payer": worst.name, "denial_rate": round(worst.r, 4), "decided": worst.decided} if worst and worst.r is not None else None,
-        "top_reason": {"reason": reason.description, "denied": reason.n} if reason else None,
-        "open_queue": {"high_risk_pending": queue.n, "billed_charges": queue.charges},
+        "worst_payer": {"payer_id": worst.id, "payer": worst.name, "denial_rate": round(worst.r, 4), "decided": worst.decided} if worst and worst.r is not None else None,
+        "top_reason": {"code": reason.code, "reason": reason.description, "denied": reason.n} if reason else None,
+        "open_queue": {"high_risk_pending": queue.n, "billed_charges": queue.charges} if latest else None,
         "summary_lines": lines,
         "delivery": "preview only: nothing is emailed or scheduled",
     }

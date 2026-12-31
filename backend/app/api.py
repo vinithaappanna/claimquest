@@ -444,8 +444,15 @@ def payer_detail(payer_id: int, db: Session = Depends(get_db), _: str = Depends(
 
 
 @router.get("/digest/preview")
-def digest_preview(db: Session = Depends(get_db), _: str = Depends(auth.require_user)):
-    return analytics.digest_preview(db)
+def digest_preview(
+    month: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    db: Session = Depends(get_db),
+    _: str = Depends(auth.require_user),
+):
+    digest = analytics.digest_preview(db, month)
+    if digest is None:
+        raise HTTPException(404, "No claims in that service month")
+    return digest
 
 
 @router.get("/denials/summary")
