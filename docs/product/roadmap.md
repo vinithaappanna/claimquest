@@ -19,7 +19,7 @@
 
 ## 2027 Q2 — Decision support
 - Documentation appeal draft preview (#4): shipped early in v1.8.0. Human review only; no production submissions.
-- Risk-threshold tuner with expected-precision/recall preview (#5).
+- Risk-threshold tuner with expected-precision/recall preview (#5): shipped early in v1.4.0.
 - Experimentation: A/B framework for assistant answer formats (experiments.md).
 - Milestone: simulator → approved intervention → tracked outcome loop.
 

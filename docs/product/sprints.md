@@ -29,6 +29,16 @@ Two-week sprints. Velocity reference: ~18 story points/sprint (solo demo pace).
 
 ## Release notes
 
+### v1.19.0 - 2027-01-02
+- Problem: the audit log was a flat list of the latest 100 rows with raw filter
+  codes, and a recorded export or worklist could not be reopened.
+- Filter by action, page through all entries, read payer and denial reason names,
+  and open the matching claims (current data, not a copy of the export).
+- Deleted worklists now record their filters. Older entries say they were not recorded.
+- Fixed: new entries are stamped in UTC regardless of the database time zone
+  (the column header already said UTC). Older rows are not rewritten.
+- API: `page` and `action` on /api/audit. 2 new tests (106 total).
+
 ### v1.18.0 - 2026-12-31
 - Problem: the digest compared a partial, pending-heavy latest month with a
   full one without saying so in the digest text, and its figures were dead ends.

@@ -272,7 +272,8 @@ def export_claims(
 def _audit(db: Session, actor: str, action: str, detail: dict) -> None:
     """Append one audit row. Only analysts reach write routes, so role is analyst."""
     db.execute(
-        text("INSERT INTO audit_log (actor, role, action, detail) VALUES (:a, 'analyst', :act, CAST(:d AS jsonb))"),
+        text("INSERT INTO audit_log (at, actor, role, action, detail) "
+             "VALUES (now() AT TIME ZONE 'UTC', :a, 'analyst', :act, CAST(:d AS jsonb))"),
         {"a": actor, "act": action, "d": json.dumps(detail)},
     )
     db.commit()
@@ -341,28 +342,36 @@ def create_worklist(body: WorklistIn, db: Session = Depends(get_db), actor: str 
 
 @router.delete("/worklists/{worklist_id}", status_code=204)
 def delete_worklist(worklist_id: int, db: Session = Depends(get_db), actor: str = Depends(auth.require_analyst)):
-    old = db.execute(text("SELECT name FROM worklists WHERE id = :i"), {"i": worklist_id}).first()
+    old = db.execute(text("SELECT name, filters FROM worklists WHERE id = :i"), {"i": worklist_id}).first()
     res = db.execute(text("DELETE FROM worklists WHERE id = :i"), {"i": worklist_id})
     db.commit()
     if res.rowcount == 0:
         raise HTTPException(404, "worklist not found")
-    _audit(db, actor, "worklist.delete", {"worklist_id": worklist_id, "name": old.name if old else None})
+    _audit(db, actor, "worklist.delete", {"worklist_id": worklist_id, "name": old.name if old else None,
+                                              "filters": dict(old.filters) if old else {}})
 
 
 @router.get("/audit")
 def audit_log(
     limit: int = Query(50, ge=1, le=200),
+    page: int = Query(1, ge=1),
+    action: Literal["worklist.create", "worklist.delete", "claims.export"] | None = None,
     db: Session = Depends(get_db),
     _: str = Depends(auth.require_analyst),
 ):
-    """Most recent audit entries, newest first. Analyst role only."""
+    """Audit entries, newest first, optionally one action type. Analyst role only."""
+    where = "WHERE action = :action" if action else ""
+    params = {"action": action} if action else {}
     rows = db.execute(
-        text("SELECT id, at, actor, role, action, detail FROM audit_log ORDER BY id DESC LIMIT :n"),
-        {"n": limit},
+        text(f"SELECT id, at, actor, role, action, detail FROM audit_log {where} "
+             "ORDER BY id DESC LIMIT :n OFFSET :o"),
+        {**params, "n": limit, "o": (page - 1) * limit},
     ).all()
-    total = db.execute(text("SELECT count(*) FROM audit_log")).scalar()
+    total = db.execute(text(f"SELECT count(*) FROM audit_log {where}"), params).scalar()
     return {
         "total": total,
+        "page": page,
+        "page_size": limit,
         "items": [
             {"id": r.id, "at": r.at.isoformat(), "actor": r.actor, "role": r.role,
              "action": r.action, "detail": dict(r.detail)}

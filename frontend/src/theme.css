@@ -188,13 +188,13 @@ input[type="range"] { width: 100%; accent-color: var(--primary); }
 @media (max-width: 700px) { .appeal-review { grid-template-columns: 1fr; gap: 14px; } }
 
 @media (max-width: 700px) {
-  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page, .dashboard-page, .digest-page)) { display: block; }
-  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page, .dashboard-page, .digest-page)) .sidebar { position: static; width: auto; height: auto; }
-  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page, .dashboard-page, .digest-page)) .nav { display: flex; overflow-x: auto; padding: 4px 10px; }
-  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page, .dashboard-page, .digest-page)) .nav a { white-space: nowrap; }
-  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page, .dashboard-page, .digest-page)) .sidebar-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 16px; }
-  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page, .dashboard-page, .digest-page)) .sidebar-foot button { width: auto; margin: 0; }
-  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page, .dashboard-page, .digest-page)) .main { padding: 16px 12px 40px; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page, .dashboard-page, .digest-page, .audit-page)) { display: block; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page, .dashboard-page, .digest-page, .audit-page)) .sidebar { position: static; width: auto; height: auto; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page, .dashboard-page, .digest-page, .audit-page)) .nav { display: flex; overflow-x: auto; padding: 4px 10px; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page, .dashboard-page, .digest-page, .audit-page)) .nav a { white-space: nowrap; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page, .dashboard-page, .digest-page, .audit-page)) .sidebar-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 16px; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page, .dashboard-page, .digest-page, .audit-page)) .sidebar-foot button { width: auto; margin: 0; }
+  .layout:has(:is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page, .dashboard-page, .digest-page, .audit-page)) .main { padding: 16px 12px 40px; }
   :is(.claim-detail, .assistant-page, .risk-page, .claims-explorer, .denials-page, .simulator-page, .dashboard-page, .digest-page) .card { padding: 14px; }
   .assistant-page .chat-msg { max-width: 100%; }
   .assistant-page .chat-msg.bot { width: 100%; }
@@ -263,3 +263,14 @@ input[type="range"] { width: 100%; accent-color: var(--primary); }
 .digest-page .filter-bar { margin-bottom: 8px; }
 .digest-lines { font-size: 14px; line-height: 1.7; padding-left: 18px; overflow-wrap: anywhere; }
 .digest-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* audit log */
+.audit-page .detail { font-size: 12.5px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.audit-page td a { white-space: nowrap; }
+@media (max-width: 700px) {
+  .audit-page table.data thead { display: none; }
+  .audit-page table.data, .audit-page table.data tbody, .audit-page table.data tr, .audit-page table.data td { display: block; }
+  .audit-page table.data tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .audit-page table.data td { padding: 2px 0; border: 0; }
+  .audit-page .pager { flex-wrap: wrap; }
+}

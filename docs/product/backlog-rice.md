@@ -32,6 +32,8 @@ Dashboard period selector with working prior-period comparison shipped 2026-12-2
 
 Digest month selector, partial/pending caveats, claim links and copyable text shipped 2026-12-31 (v1.18.0).
 
+Audit log action filter, paging, readable filters and links back to matching claims shipped 2027-01-02 (v1.19.0).
+
 ## Shipped in v1.0 (highest RICE first)
 
 | Item | Reach | Impact | Confidence | Effort | RICE | Status |

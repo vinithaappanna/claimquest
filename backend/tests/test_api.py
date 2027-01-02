@@ -735,6 +735,30 @@ def test_audit_is_analyst_only_and_never_holds_claim_rows(client, auth_headers, 
     assert client.get("/api/audit?limit=0", headers=auth_headers).status_code == 422
 
 
+def test_audit_action_filter_and_pages(client, auth_headers):
+    for i in range(3):
+        client.get("/api/claims/export?status=denied", headers=auth_headers)
+    one = client.get("/api/audit?action=claims.export&limit=2", headers=auth_headers).json()
+    two = client.get("/api/audit?action=claims.export&limit=2&page=2", headers=auth_headers).json()
+    assert one["total"] >= 3 and len(one["items"]) == 2
+    assert all(a["action"] == "claims.export" for a in one["items"] + two["items"])
+    assert one["items"][-1]["id"] > two["items"][0]["id"]
+    assert client.get("/api/audit?action=bogus", headers=auth_headers).status_code == 422
+    assert client.get("/api/audit?page=0", headers=auth_headers).status_code == 422
+
+
+def test_audit_delete_keeps_filters_and_time_is_utc(client, auth_headers):
+    from datetime import datetime, timezone
+    filters = {"status": "denied", "denial_code": "CQD01"}
+    wl = client.post("/api/worklists", json={"name": "Audit filters probe", "filters": filters},
+                     headers=auth_headers).json()
+    client.delete(f"/api/worklists/{wl['id']}", headers=auth_headers)
+    entry = client.get("/api/audit?limit=1", headers=auth_headers).json()["items"][0]
+    assert entry["action"] == "worklist.delete" and entry["detail"]["filters"] == filters
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    assert abs((now - datetime.fromisoformat(entry["at"])).total_seconds()) < 300
+
+
 @pytest.fixture
 def appeal_claim_selector():
     from app.db import SessionLocal
